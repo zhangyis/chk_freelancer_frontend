@@ -2,7 +2,12 @@
   <div class="page">
     <div class="page-header">
       <div>
-        <div class="title">我的需求</div>
+        <div class="title-row">
+          <span class="title">我的需求</span>
+          <span v-if="pendingTotal > 0" class="head-chip" @click="$router.push('/apply')">
+            待处理申请 <b>{{ pendingTotal }}</b>
+          </span>
+        </div>
         <div class="sub">发布后的需求在这里跟进申请与订单</div>
       </div>
       <el-button v-perm="'demand.publish'" type="primary" :icon="Plus" @click="$router.push('/demand/create')">
@@ -59,11 +64,13 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="申请" width="80" align="center">
+        <el-table-column label="申请" width="90" align="center">
           <template #default="{ row }">
-            <el-badge :value="row.applyCount" :hidden="!row.applyCount" type="primary">
-              <span class="mono">{{ row.applyCount }}</span>
-            </el-badge>
+            <!-- 待审申请红色角标：C 端提交报价后实时出现，审核后减少（B22） -->
+            <span v-if="row.pendingApplyCount > 0" class="apply-badge" @click="goApply(row)">
+              申请 {{ row.pendingApplyCount }}
+            </span>
+            <span v-else class="apply-zero">{{ row.applyCount || 0 }}</span>
           </template>
         </el-table-column>
 
@@ -134,7 +141,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
-import { getDemandPage, closeDemand, copyDemand, deleteDemand, getOptions } from '@/features/demand/api'
+import { getDemandPage, closeDemand, copyDemand, deleteDemand, getOptions, getApplyStat } from '@/features/demand/api'
 import { money, demandStatusType } from '@/utils/format'
 
 const router = useRouter()
@@ -144,6 +151,8 @@ const loading = ref(false)
 const list = ref([])
 const total = ref(0)
 const deliverTypes = ref([])
+// 未处理申请总数（顶部角标）
+const pendingTotal = ref(0)
 
 const query = reactive({
   pageNum: 1,
@@ -192,6 +201,17 @@ async function load() {
   } finally {
     loading.value = false
   }
+  loadBadge()
+}
+
+/** 顶部「待处理申请」角标：按企业全量实时统计，进页面/查询/分页都刷新 */
+async function loadBadge() {
+  try {
+    const stat = await getApplyStat()
+    pendingTotal.value = stat?.pending || 0
+  } catch (err) {
+    pendingTotal.value = 0
+  }
 }
 
 function reload() {
@@ -207,6 +227,49 @@ onMounted(async () => {
 </script>
 
 <style scoped lang="scss">
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.head-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 11px;
+  background: #fef0f0;
+  color: #f56c6c;
+  font-size: 12px;
+  cursor: pointer;
+  border: 1px solid #fbc4c4;
+
+  b {
+    font-size: 13px;
+    font-weight: 700;
+  }
+}
+
+// 列表行「申请 N」红色角标
+.apply-badge {
+  display: inline-block;
+  min-width: 56px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #f56c6c;
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.apply-zero {
+  font-size: 12px;
+  color: #a0a6b8;
+}
+
 .proj {
   .name {
     font-size: 13.5px;
