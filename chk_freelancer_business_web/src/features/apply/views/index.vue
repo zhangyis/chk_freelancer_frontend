@@ -98,6 +98,25 @@
           <div class="amount">{{ money(a.totalAmount) }}</div>
           <div class="days">{{ a.deliveryDays }} 天 · {{ a.batchPlan || '未填分批计划' }}</div>
 
+          <!-- B24：预算区间 vs 报价 醒目对比 -->
+          <div v-if="comparePrice(a.totalAmount)" class="budget" :class="comparePrice(a.totalAmount).level">
+            <div class="budget-head">
+              <span>预算区间</span>
+              <b class="mono">{{ money(budget.min) }}<i>–</i>{{ money(budget.max) }}</b>
+            </div>
+            <div class="budget-bar" title="黄=低于下限 · 绿=区间内 · 红=超上限">
+              <span class="zone under"></span>
+              <span class="zone in"></span>
+              <span class="zone over"></span>
+              <span class="pin" :style="{ left: comparePrice(a.totalAmount).pin + '%' }"></span>
+            </div>
+            <div class="budget-diff">
+              <b class="pct">{{ comparePrice(a.totalAmount).pctText }}</b>
+              <span class="txt">{{ comparePrice(a.totalAmount).label }}</span>
+            </div>
+            <div class="budget-note">差价 % 以预算中值 {{ money(budget.mid) }} 为基准</div>
+          </div>
+
           <div class="items">
             <div v-for="it in a.items || []" :key="it.shotLevel" class="item">
               <span>{{ it.shotLevel }} {{ it.quantity }} 镜</span>
@@ -160,6 +179,16 @@
           <span>验收粒度</span>
           <b>{{ current.demandShotSpec }}</b>
         </div>
+        <div v-if="budget" class="line">
+          <span>需求预算</span>
+          <b class="mono">{{ money(budget.min) }} – {{ money(budget.max) }}</b>
+        </div>
+        <div v-if="assignCompare" class="line">
+          <span>报价差异</span>
+          <b :class="['cmp-text', assignCompare.level]">
+            {{ assignCompare.pctText }} · {{ assignCompare.label }}
+          </b>
+        </div>
 
         <el-alert type="warning" :closable="false" show-icon class="mt12">
           <template #title>
@@ -200,7 +229,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getApplyPage, getApplyStat, auditApply, assignApply } from '@/features/apply/api'
@@ -221,6 +250,52 @@ const assignVisible = ref(false)
 const rejectVisible = ref(false)
 const current = ref(null)
 const rejectForm = reactive({ rejectType: '画风不符', rejectReason: '' })
+
+/** B24：当前选中需求的预算区间（取需求列表里已带的 budgetMin/budgetMax，不新增接口） */
+const budget = computed(() => {
+  const d = demands.value.find((x) => String(x.id) === String(demandId.value))
+  if (!d) return null
+  const min = Number(d.budgetMin)
+  const max = Number(d.budgetMax)
+  if (Number.isNaN(min) || Number.isNaN(max) || max <= 0) return null
+  return { min, max, mid: (min + max) / 2 }
+})
+
+/**
+ * B24：报价 vs 预算区间
+ * - level：over（超上限，红）/ under（低于下限，黄）/ in（区间内，绿）
+ * - pctText：差价百分比，基准为预算中值（±N%）
+ * - pin：对比条上的位置百分比（0~100），区间内按比例落在中段，超/低则贴边并保持可见
+ */
+function comparePrice(amount) {
+  const b = budget.value
+  const z = Number(amount)
+  if (!b || Number.isNaN(z)) return null
+
+  const pct = b.mid > 0 ? ((z - b.mid) / b.mid) * 100 : 0
+  const sign = pct > 0.05 ? '+' : pct < -0.05 ? '−' : '±'
+  const pctText = `${sign}${Math.abs(pct).toFixed(1)}%`
+
+  let level = 'in'
+  let label = '在预算区间内'
+  let pin = 50
+  if (z > b.max) {
+    level = 'over'
+    label = `超预算上限 ${money(z - b.max)}`
+    pin = 82 + Math.min(14, ((z - b.max) / b.max) * 30)
+  } else if (z < b.min) {
+    level = 'under'
+    label = `低于预算下限 ${money(b.min - z)}`
+    pin = 18 - Math.min(14, ((b.min - z) / b.max) * 30)
+  } else {
+    const span = b.max - b.min
+    pin = span > 0 ? 18 + ((z - b.min) / span) * 64 : 50
+  }
+  return { pct, pctText, level, label, pin }
+}
+
+/** 给单确认弹窗里的同一套对比 */
+const assignCompare = computed(() => (current.value ? comparePrice(current.value.totalAmount) : null))
 
 function statusType(s) {
   return { PENDING: 'warning', PASSED: 'primary', REJECTED: 'info', ASSIGNED: 'success' }[s] || 'info'
@@ -439,6 +514,131 @@ onMounted(async () => {
     margin: 2px 0 8px;
   }
 
+  /* B24：预算区间 vs 报价 对比块 */
+  .budget {
+    margin: 0 0 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #f7f8fc;
+    border: 1px solid #eef0f5;
+
+    &.over {
+      background: #fef0f0;
+      border-color: #fbdcdc;
+    }
+
+    &.under {
+      background: #fdf6ec;
+      border-color: #f8e6c8;
+    }
+
+    .budget-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 11.5px;
+      color: #8d94a6;
+
+      b {
+        font-size: 12.5px;
+        color: #303133;
+
+        i {
+          font-style: normal;
+          margin: 0 3px;
+          color: #b6bccb;
+        }
+      }
+    }
+
+    .budget-bar {
+      position: relative;
+      display: flex;
+      height: 6px;
+      margin: 7px 0 6px;
+      border-radius: 3px;
+      overflow: hidden;
+
+      .zone {
+        height: 100%;
+
+        &.under {
+          width: 18%;
+          background: #f7d9a8;
+        }
+
+        &.in {
+          width: 64%;
+          background: #b7e4cd;
+        }
+
+        &.over {
+          width: 18%;
+          background: #f6bcbc;
+        }
+      }
+
+      .pin {
+        position: absolute;
+        top: -2px;
+        width: 3px;
+        height: 10px;
+        border-radius: 2px;
+        background: #22a06b;
+        transform: translateX(-50%);
+        box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+      }
+    }
+
+    &.over .budget-bar .pin {
+      background: #d93026;
+    }
+
+    &.under .budget-bar .pin {
+      background: #e6a23c;
+    }
+
+    .budget-diff {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      flex-wrap: wrap;
+
+      .pct {
+        font-family: Consolas, monospace;
+        font-size: 13px;
+        font-weight: 600;
+        color: #22a06b;
+      }
+
+      .txt {
+        font-size: 11.5px;
+        color: #6b7280;
+      }
+    }
+
+    &.over .budget-diff {
+      .pct,
+      .txt {
+        color: #d93026;
+      }
+    }
+
+    &.under .budget-diff {
+      .pct,
+      .txt {
+        color: #e6a23c;
+      }
+    }
+
+    .budget-note {
+      margin-top: 3px;
+      font-size: 10.5px;
+      color: #b6bccb;
+    }
+  }
+
   .items {
     font-size: 11.5px;
     color: #6b7280;
@@ -510,5 +710,32 @@ onMounted(async () => {
 
 .stat-card .value.ok {
   color: #22a06b;
+}
+
+/* B24：给单弹窗里的报价差异着色 */
+.cmp-text {
+  &.over {
+    color: #d93026;
+  }
+
+  &.under {
+    color: #e6a23c;
+  }
+
+  &.in {
+    color: #22a06b;
+  }
+}
+
+/* B24：窄屏（移动端）单列堆叠，避免对比块横向溢出 */
+@media (max-width: 960px) {
+  .apply-card {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .price .budget .budget-head {
+    flex-wrap: wrap;
+  }
 }
 </style>
