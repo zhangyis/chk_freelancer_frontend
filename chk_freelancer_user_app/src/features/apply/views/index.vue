@@ -49,6 +49,10 @@
             placeholder="天数"
             suffix="天"
           />
+          <div v-if="suggestTip || mismatchTip" class="deliver-tip">
+            <div v-if="suggestTip" class="dt-line">{{ suggestTip }}</div>
+            <div v-if="mismatchTip" class="dt-line warn">{{ mismatchTip }}</div>
+          </div>
           <van-field
             v-model="form.batchPlan"
             label="分批计划"
@@ -129,6 +133,23 @@ const estimated = computed(() => {
   return Math.round(sum * 100) / 100
 })
 
+// 交期参考建议：按平台参考产能反算，仅提示，不阻挡提交（B21）
+const suggestTip = computed(() => {
+  const d = props.demand
+  if (!d || !d.suggestDeliveryDays) return ''
+  return `参考建议：按平台参考产能 ${d.refDailyCapacity} 镜/天，${d.shotTotal} 镜约需 ${d.suggestDeliveryDays} 天`
+    + '（仅建议，不阻挡提交）'
+})
+
+// 承诺交期与需求方期望不一致时只提示，不阻断（B21）
+const mismatchTip = computed(() => {
+  const d = props.demand
+  const days = Number(form.deliveryDays)
+  const expect = Number(d && d.deliveryDays)
+  if (!d || !expect || !days || days === expect) return ''
+  return `需求方期望 ${expect} 天，你承诺 ${days} 天；差异仅作提示，不影响提交。`
+})
+
 async function onSubmit() {
   if (submitting.value) return
   if (!props.demand) return
@@ -166,7 +187,7 @@ async function onSubmit() {
     showToast(`报价成功，预计 ${money(res?.totalAmount)}`)
     emit('submitted', res)
   } catch (err) {
-    // 拦截器已统一提示后端 message（含重复投递 / 配比不符 / 交期不足等）
+    // 拦截器已统一提示后端 message（含重复投递 / 配比不符 / 交期不足 1 天等；交期长短不再拦截）
   } finally {
     submitting.value = false
   }
@@ -241,6 +262,20 @@ async function onSubmit() {
     padding: 6px 0 0;
     // 加宽 label 区，避免「单价（元/镜）」在 375 窄屏折成两行
     --van-field-label-width: 96px;
+  }
+}
+
+.deliver-tip {
+  padding: 2px 16px 8px;
+
+  .dt-line {
+    font-size: 11.5px;
+    color: #969799;
+    line-height: 1.6;
+
+    &.warn {
+      color: #ad6800;
+    }
   }
 }
 
