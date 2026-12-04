@@ -110,9 +110,41 @@
                 </div>
               </div>
 
+              <div v-if="u.canDeliver" class="pkg-panel">
+                <div class="dp-title">整包交付（推荐）</div>
+                <div class="pkg-tip">
+                  把本单元所有素材打成一个 ZIP，根目录放交接清单 manifest.csv（镜头号,文件名,用途,时长）。
+                  上传后后端自动解压并按清单校验（镜头数/命名/格式/大小），通过即提交交付。
+                </div>
+                <div class="pkg-actions">
+                  <van-uploader
+                    v-model="pkgFiles"
+                    accept=".zip,application/zip"
+                    :max-count="1"
+                    :disabled="pkgUploading"
+                    :after-read="(f) => onUploadPackage(u, f)"
+                  >
+                    <van-button size="small" type="primary" plain round icon="upgrade">
+                      选择 ZIP 上传
+                    </van-button>
+                  </van-uploader>
+                  <van-button size="small" plain round @click="downloadManifestTemplate">
+                    下载清单模板
+                  </van-button>
+                </div>
+                <div v-if="pkgUploading" class="pkg-tip">正在上传并校验，大包请耐心等待…</div>
+                <div v-if="pkgProblems.length" class="pkg-problems">
+                  <div class="pp-title">校验未通过（{{ pkgProblems.length }} 项），修改后可重新上传</div>
+                  <div v-for="(p, i) in pkgProblems" :key="i" class="pp-item">· {{ p }}</div>
+                </div>
+                <div v-if="pkgOk" class="pkg-ok">
+                  已提交交付：{{ pkgOk.shotCount }} 镜 · {{ pkgOk.fileCount }} 个文件
+                </div>
+              </div>
+
               <div v-if="u.canDeliver && deliverShots(u.id).length" class="deliver-panel">
                 <div class="dp-title">
-                  提交交付
+                  逐镜链接（兜底）
                   <span v-if="hasRework(u.id)" class="dp-badge">含返工重交 {{ reworkCount(u.id) }} 镜</span>
                 </div>
                 <div v-for="s in deliverShots(u.id)" :key="'d' + s.id" class="dp-shot">
@@ -204,7 +236,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { showConfirmDialog, showToast } from 'vant'
-import { getOrderDetail, confirmOrder, deliverOrder } from '@/features/order/api'
+import { getOrderDetail, confirmOrder, deliverOrder, uploadDeliverPackage } from '@/features/order/api'
 import { money, datetime } from '@/shared/format'
 
 const props = defineProps({ orderId: { type: [Number, String], required: true } })
@@ -308,6 +340,67 @@ async function onDeliver(unit) {
   }
 }
 
+/* ============ 整包交付（ZIP + 清单，B26） ============ */
+
+const pkgFiles = ref([])
+const pkgUploading = ref(false)
+const pkgProblems = ref([])
+const pkgOk = ref(null)
+
+async function onUploadPackage(unit, fileObj) {
+  if (pkgUploading.value) return
+  const raw = fileObj?.file
+  if (!raw) {
+    pkgFiles.value = []
+    return
+  }
+  if (!/\.zip$/i.test(raw.name || '')) {
+    showToast('请选择 .zip 格式的交付包')
+    pkgFiles.value = []
+    return
+  }
+  pkgUploading.value = true
+  pkgProblems.value = []
+  pkgOk.value = null
+  try {
+    const res = await uploadDeliverPackage(props.orderId, unit.id, raw)
+    if (res?.problems?.length) {
+      // 校验未通过：后端未改动任何业务数据，按问题清单改完再传
+      pkgProblems.value = res.problems
+      showToast('交付包校验未通过')
+      return
+    }
+    pkgOk.value = res
+    showToast('交付包已提交，等待验收')
+    await load()
+    emit('changed')
+  } catch (err) {
+    // 拦截器已提示（体积超限/格式不允许/登录过期等）
+  } finally {
+    pkgUploading.value = false
+    pkgFiles.value = []
+  }
+}
+
+/** 清单模板：CSV（BOM 防 Excel 中文乱码） */
+function downloadManifestTemplate() {
+  const csv = [
+    '镜头号,文件名,用途,时长',
+    'SH-001,SH-001_preview.jpg,preview,',
+    'SH-001,SH-001.mp4,video,15',
+    'SH-002,SH-002_preview.png,preview,'
+  ].join('\n')
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'manifest.csv'
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
 function statusFallback(status) {
   const map = {
     WAIT_CREATOR_CONFIRM: '待创作者确认',
@@ -339,6 +432,8 @@ async function load() {
   try {
     d.value = await getOrderDetail(props.orderId)
     openUnits.value = []
+    pkgProblems.value = []
+    pkgOk.value = null
     buildDeliverForm()
   } catch (err) {
     // 登录过期：拦截器已提示并带 redirect 跳登录，这里不闪「加载失败」
@@ -585,6 +680,61 @@ onMounted(load)
       margin: 2px 0;
     }
   }
+
+.pkg-panel {
+  margin-top: 12px;
+  border-top: 1px dashed #ebedf0;
+  padding-top: 10px;
+
+  .dp-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #323233;
+  }
+
+  .pkg-tip {
+    font-size: 11px;
+    color: #969799;
+    line-height: 1.6;
+    margin: 6px 0;
+  }
+
+  .pkg-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 4px 0 2px;
+  }
+
+  .pkg-problems {
+    margin-top: 8px;
+    background: #fff7f7;
+    border: 1px solid #ffe1e1;
+    border-radius: 6px;
+    padding: 8px 10px;
+
+    .pp-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #ee0a24;
+      margin-bottom: 4px;
+    }
+
+    .pp-item {
+      font-size: 11px;
+      color: #646566;
+      line-height: 1.7;
+      word-break: break-all;
+    }
+  }
+
+  .pkg-ok {
+    margin-top: 8px;
+    font-size: 11.5px;
+    color: #07c160;
+  }
+}
 
 .deliver-panel {
   margin-top: 12px;

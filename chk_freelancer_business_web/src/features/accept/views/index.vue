@@ -13,6 +13,15 @@
         </div>
       </div>
       <div class="head-actions">
+        <el-button
+          v-if="deliverPkg"
+          type="primary"
+          plain
+          :loading="pkgDownloading"
+          @click="onDownloadPackage"
+        >
+          下载交付包 ZIP
+        </el-button>
         <el-button @click="$router.push(`/order/detail/${panel.orderId}`)">返回订单</el-button>
       </div>
     </div>
@@ -260,7 +269,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Unlock } from '@element-plus/icons-vue'
-import { getPanel, acceptShot, batchAccept, reworkDecision, extendAutoAccept } from '@/features/accept/api'
+import { getPanel, acceptShot, batchAccept, reworkDecision, extendAutoAccept, getDeliverPackage, downloadDeliverPackage } from '@/features/accept/api'
 import { getOrderPage } from '@/features/order/api'
 import { money, countdown, unitStatusType, shotStatusType } from '@/utils/format'
 
@@ -276,12 +285,44 @@ const rejectVisible = ref(false)
 const decisionVisible = ref(false)
 const rejectTarget = ref(null)
 
+/** 该单元最近一次整包交付（ZIP）；有值才在页头出现「下载交付包」 */
+const deliverPkg = ref(null)
+const pkgDownloading = ref(false)
+
+async function loadDeliverPackage(orderId, unitId) {
+  deliverPkg.value = null
+  if (!orderId || !unitId) return
+  try {
+    deliverPkg.value = await getDeliverPackage(orderId, unitId)
+  } catch (e) {
+    // 没有整包交付（走逐镜链接）时不展示按钮，不打扰验收流程
+    deliverPkg.value = null
+  }
+}
+
+async function onDownloadPackage() {
+  if (!deliverPkg.value || pkgDownloading.value) return
+  pkgDownloading.value = true
+  try {
+    await downloadDeliverPackage(
+      deliverPkg.value.orderId,
+      deliverPkg.value.unitId,
+      deliverPkg.value.packageId
+    )
+  } catch (e) {
+    ElMessage.error('交付包下载失败，请稍后重试')
+  } finally {
+    pkgDownloading.value = false
+  }
+}
+
 // 单元已结算或订单已完成：所有验收按钮统一置灰（后端 assertUnitWritable 已拦截，前端同步禁用）
 const settledDisabled = computed(() =>
   panel.value.unitStatus === 'SETTLED' || panel.value.orderStatus === 'FINISHED'
 )
 
 const problemTypes = ['角色不一致', '画风跑偏', '等级不符', '细节错误', '需求理解偏差', '新增需求']
+
 const rejectForm = reactive({
   problemType: '角色不一致',
   problemContent: '',
@@ -324,6 +365,7 @@ async function load() {
     }
     currentOrderId.value = orderId
     panel.value = await getPanel(orderId, route.query.unitId)
+    loadDeliverPackage(orderId, panel.value.unitId)
     const first = (panel.value.shots || []).find((s) => s.status !== 'PASSED')
     selected.value = first || panel.value.shots?.[0] || null
   } finally {
@@ -337,6 +379,7 @@ async function switchUnit(unitId) {
   loading.value = true
   try {
     panel.value = await getPanel(orderId, unitId)
+    loadDeliverPackage(orderId, unitId)
     const first = (panel.value.shots || []).find((s) => s.status !== 'PASSED')
     selected.value = first || panel.value.shots?.[0] || null
   } finally {

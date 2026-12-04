@@ -17,3 +17,21 @@ export const confirmOrder = (id) => request.post(`/order/${id}/confirm`)
  * { unitId, shots: [{ shotId, previewUrl, originUrl, videoUrl, duration }] }
  */
 export const deliverOrder = (id, data) => request.post(`/order/${id}/deliver`, data)
+
+/**
+ * 整包交付（B26）：上传单元 ZIP（内含 manifest.csv/json）
+ * 后端解压 + 按清单校验，校验不通过返回 problems 问题清单（不改动业务数据）
+ */
+export const uploadDeliverPackage = (orderId, unitId, file, manifest) => {
+  const form = new FormData()
+  form.append('file', file)
+  if (manifest) form.append('manifest', manifest)
+  return request.post(`/order/${orderId}/unit/${unitId}/package`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 600000
+  })
+}
+
+/** 该单元历史交付包 */
+export const getDeliverPackages = (orderId, unitId) =>
+  request.get(`/order/${orderId}/unit/${unitId}/packages`)

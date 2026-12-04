@@ -1,4 +1,6 @@
+import axios from 'axios'
 import request from '@/utils/request'
+import { getToken } from '@/utils/auth'
 
 /** 验收面板：单元、镜头、已解锁金额、自动验收倒计时 */
 export const getPanel = (orderId, unitId) =>
@@ -15,3 +17,40 @@ export const reworkDecision = (data) => request.post('/accept/rework-decision', 
 
 /** 自动验收延期，仅一次 +3 天 */
 export const extendAutoAccept = (data) => request.post('/accept/extend', data)
+
+/** 该单元最近一次整包交付（ZIP），无则返回 null */
+export const getDeliverPackage = (orderId, unitId) =>
+  request.get(`/order/${orderId}/unit/${unitId}/package/latest`)
+
+/**
+ * 下载交付包 ZIP（B26）
+ * 二进制流不走统一 JSON 拦截器，单独用 axios 带 token 请求，再由前端触发保存。
+ */
+export async function downloadDeliverPackage(orderId, unitId, packageId, fallbackName) {
+  const resp = await axios.get(
+    `/api/business/order/${orderId}/unit/${unitId}/package/${packageId}/download`,
+    {
+      responseType: 'blob',
+      timeout: 600000,
+      headers: { Authorization: `Bearer ${getToken()}` }
+    }
+  )
+  let filename = fallbackName || `order-${orderId}-unit-${unitId}-deliver.zip`
+  const disposition = resp.headers?.['content-disposition'] || ''
+  const match = /filename\*=UTF-8''([^;]+)/i.exec(disposition)
+  if (match && match[1]) {
+    try {
+      filename = decodeURIComponent(match[1])
+    } catch (e) {
+      // 文件名解析失败用兜底名
+    }
+  }
+  const url = URL.createObjectURL(new Blob([resp.data], { type: 'application/zip' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
