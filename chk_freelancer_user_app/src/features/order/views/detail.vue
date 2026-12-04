@@ -1,0 +1,662 @@
+<template>
+  <div class="order-detail">
+    <van-nav-bar title="订单详情" left-text="返回" left-arrow @click-left="$emit('back')" />
+
+    <div v-if="loading" class="empty-wrap">
+      <van-skeleton title :row="6" />
+    </div>
+
+    <div v-else-if="error" class="empty-wrap">
+      <van-empty image="error" description="订单加载失败">
+        <van-button type="primary" size="small" round @click="load">重新加载</van-button>
+      </van-empty>
+    </div>
+
+    <div v-else-if="!d" class="empty-wrap">
+      <van-empty description="订单不存在或无权查看" />
+    </div>
+
+    <div v-else class="detail-body">
+      <div class="card">
+        <div class="d-head">
+          <div class="d-title">{{ d.title }}</div>
+          <span class="d-status">{{ d.statusDesc || statusFallback(d.status) }}</span>
+        </div>
+        <div class="d-no">{{ d.orderNo }}</div>
+        <div class="d-tags">
+          <span class="tag">{{ d.deliverTypeDesc || d.deliverType }}</span>
+          <span class="tag">验收粒度：{{ d.acceptGranularityDesc || d.acceptGranularity }}</span>
+        </div>
+        <div v-if="d.pendingTodo" class="d-todo">
+          <van-icon name="clock-o" />
+          <span>{{ d.pendingTodo }}</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="sec-title">镜头进度</div>
+        <van-progress :percentage="d.progressPercent || 0" stroke-width="6" class="prog" />
+        <div class="metric-grid">
+          <div class="metric">
+            <div class="mv">{{ d.shotTotal }}</div>
+            <div class="mk">镜头总数</div>
+          </div>
+          <div class="metric">
+            <div class="mv">{{ d.shotPassed }}</div>
+            <div class="mk">已通过</div>
+          </div>
+          <div class="metric">
+            <div class="mv">{{ d.shotWaitDeliver }}</div>
+            <div class="mk">待交付</div>
+          </div>
+          <div class="metric">
+            <div class="mv">{{ d.shotRework }}</div>
+            <div class="mk">返工中</div>
+          </div>
+        </div>
+        <div v-if="d.status === 'WAIT_ACCEPT' && d.hoursToAutoAccept != null" class="auto-tip">
+          距自动验收还有 {{ Math.max(d.hoursToAutoAccept, 0) }} 小时
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="sec-title">金额</div>
+        <div class="amount-row">
+          <span>订单总额</span>
+          <b class="red">{{ money(d.totalAmount) }}</b>
+        </div>
+        <div class="amount-row">
+          <span>已结算</span>
+          <b>{{ money(d.settledAmount) }}</b>
+        </div>
+        <div class="amount-row">
+          <span>托管中</span>
+          <b>{{ money(d.escrowAmount) }}</b>
+        </div>
+        <div class="amount-row">
+          <span>服务费（{{ d.serviceFeeRate ?? '-' }}%）</span>
+          <b>{{ money(d.serviceFee) }}</b>
+        </div>
+      </div>
+
+      <div v-if="units.length" class="card">
+        <div class="sec-title">交付单元</div>
+        <van-collapse v-model="openUnits">
+          <van-collapse-item v-for="u in units" :key="u.id" :name="u.id">
+            <template #title>
+              <div class="unit-title">
+                <span class="un">{{ unitName(u) }}</span>
+                <span class="us" :class="{ warn: u.status === 'REWORK' }">{{ u.statusDesc || u.status }}</span>
+              </div>
+            </template>
+            <div class="unit-body">
+              <div class="u-row">
+                <span>{{ u.shotCount }} 镜</span>
+                <span>通过 {{ u.shotPassed ?? 0 }} · 待交付 {{ u.shotWaitDeliver ?? 0 }} · 待验收 {{ u.shotWaitAccept ?? 0 }}</span>
+              </div>
+              <div class="u-row">
+                <span class="red">{{ money(u.amount) }}</span>
+                <span v-if="u.reworkUsed != null">已返工 {{ u.reworkUsed }}/{{ d.reworkLimit ?? '-' }} 次</span>
+              </div>
+              <div v-if="u.deadline" class="u-row dim">单元交期：{{ datetime(u.deadline) }}</div>
+
+              <div v-if="unitShots(u.id).length" class="shots">
+                <div v-for="s in unitShots(u.id)" :key="s.id" class="shot-row">
+                  <span class="s-no">{{ s.shotNo }}（{{ s.shotLevel }} 级）</span>
+                  <span class="s-status" :class="{ bad: s.status === 'REWORK' }">{{ s.statusDesc || s.status }}</span>
+                </div>
+                <div v-for="s in unitShots(u.id)" :key="'r' + s.id">
+                  <div v-if="s.rejectReason" class="s-reject">{{ s.shotNo }} 驳回原因：{{ s.rejectReason }}</div>
+                </div>
+              </div>
+
+              <div v-if="u.canDeliver && deliverShots(u.id).length" class="deliver-panel">
+                <div class="dp-title">
+                  提交交付
+                  <span v-if="hasRework(u.id)" class="dp-badge">含返工重交 {{ reworkCount(u.id) }} 镜</span>
+                </div>
+                <div v-for="s in deliverShots(u.id)" :key="'d' + s.id" class="dp-shot">
+                  <div class="dp-head">
+                    <span class="dp-no">{{ s.shotNo }}（{{ s.shotLevel }} 级）</span>
+                    <span v-if="s.status === 'REWORK'" class="dp-tag rework">返工重交</span>
+                    <span v-else class="dp-tag">首次交付</span>
+                  </div>
+                  <div v-if="s.rejectReason" class="dp-reject">
+                    驳回原因：{{ s.rejectReason }}（第 {{ s.reworkCount || 0 }} 次返工）
+                  </div>
+                  <van-field
+                    v-model="deliverForm[s.id].previewUrl"
+                    label="水印预览"
+                    placeholder="带水印预览地址，必填"
+                    class="dp-field"
+                  />
+                  <van-field
+                    v-model="deliverForm[s.id].originUrl"
+                    label="原件地址"
+                    placeholder="验收通过后需求方才可见（选填）"
+                    class="dp-field"
+                  />
+                  <van-field
+                    v-model="deliverForm[s.id].videoUrl"
+                    label="视频片段"
+                    placeholder="选填"
+                    class="dp-field"
+                  />
+                  <van-field
+                    v-model="deliverForm[s.id].duration"
+                    type="number"
+                    inputmode="numeric"
+                    label="时长（秒）"
+                    placeholder="选填"
+                    class="dp-field"
+                  />
+                </div>
+                <van-button
+                  type="primary"
+                  block
+                  round
+                  size="small"
+                  class="dp-btn"
+                  :loading="deliveringUnit === u.id"
+                  :disabled="deliveringUnit !== null"
+                  @click="onDeliver(u)"
+                >
+                  提交本单元交付（{{ deliverShots(u.id).length }} 镜）
+                </van-button>
+                <div class="dp-tip">交付后单元与订单同步置「待验收」；镜头驳回后只需重交被标记的镜头。</div>
+              </div>
+            </div>
+          </van-collapse-item>
+        </van-collapse>
+      </div>
+
+      <div v-if="timeline.length" class="card">
+        <div class="sec-title">流转记录</div>
+        <van-steps direction="vertical" :active="timeline.length - 1" active-color="#5b4be8">
+          <van-step v-for="(t, i) in timeline" :key="i">
+            <h3 class="tl-action">{{ t.action }}</h3>
+            <p class="tl-remark" v-if="t.remark">{{ t.remark }}</p>
+            <p class="tl-time">{{ datetime(t.time) }} · {{ t.operatorName || '-' }}</p>
+          </van-step>
+        </van-steps>
+      </div>
+    </div>
+
+    <div v-if="d" class="detail-bar">
+      <van-button
+        v-if="d.canConfirm"
+        type="primary"
+        block
+        round
+        :loading="confirming"
+        :disabled="confirming"
+        @click="onConfirm"
+      >
+        确认接单（48 小时内）
+      </van-button>
+      <van-button v-else type="primary" block round disabled>
+        {{ d.statusDesc || statusFallback(d.status) }}
+      </van-button>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, computed, onMounted } from 'vue'
+import { showConfirmDialog, showToast } from 'vant'
+import { getOrderDetail, confirmOrder, deliverOrder } from '@/features/order/api'
+import { money, datetime } from '@/shared/format'
+
+const props = defineProps({ orderId: { type: [Number, String], required: true } })
+const emit = defineEmits(['back', 'changed'])
+
+const loading = ref(false)
+const error = ref(false)
+const confirming = ref(false)
+const d = ref(null)
+const openUnits = ref([])
+
+const units = computed(() => d.value?.units || [])
+const timeline = computed(() => d.value?.timeline || [])
+
+/* ============ 提交交付（含返工重交） ============ */
+
+const deliverForm = reactive({})
+const deliveringUnit = ref(null)
+
+function deliverShots(unitId) {
+  return (d.value?.shots || []).filter((s) => s.unitId === unitId && s.canDeliver)
+}
+
+function hasRework(unitId) {
+  return deliverShots(unitId).some((s) => s.status === 'REWORK')
+}
+
+function reworkCount(unitId) {
+  return deliverShots(unitId).filter((s) => s.status === 'REWORK').length
+}
+
+/** 为可交付镜头初始化表单；重交镜头带回驳回原因提示 */
+function buildDeliverForm() {
+  for (const s of d.value?.shots || []) {
+    if (s.canDeliver && !deliverForm[s.id]) {
+      deliverForm[s.id] = { previewUrl: '', originUrl: '', videoUrl: '', duration: '' }
+    }
+  }
+}
+
+async function onDeliver(unit) {
+  if (deliveringUnit.value) return
+  const shots = []
+  for (const s of deliverShots(unit.id)) {
+    const f = deliverForm[s.id] || {}
+    if (!f.previewUrl || !f.previewUrl.trim()) {
+      showToast(`请填写 ${s.shotNo} 的水印预览地址`)
+      return
+    }
+    const shot = {
+      shotId: s.id,
+      previewUrl: f.previewUrl.trim(),
+      originUrl: f.originUrl?.trim() || null,
+      videoUrl: f.videoUrl?.trim() || null,
+      duration: f.duration ? Number(f.duration) : null
+    }
+    shots.push(shot)
+  }
+  deliveringUnit.value = unit.id
+  try {
+    const res = await deliverOrder(props.orderId, { unitId: unit.id, shots })
+    showToast(res?.message || '交付已提交，等待验收')
+    await load()
+    emit('changed')
+  } catch (err) {
+    // 拦截器已提示（仅待交付镜头可交 / 单元状态不符等）
+  } finally {
+    deliveringUnit.value = null
+  }
+}
+
+function statusFallback(status) {
+  const map = {
+    WAIT_CREATOR_CONFIRM: '待创作者确认',
+    CREATING: '创作中',
+    DELIVERING: '交付中',
+    WAIT_ACCEPT: '待验收',
+    REWORKING: '返工中',
+    FINISHED: '已完成',
+    SETTLED: '已结算',
+    CANCELED: '已取消',
+    TERMINATED: '已终止'
+  }
+  return map[status] || status || '-'
+}
+
+function unitName(u) {
+  if (u.unitType === 'EPISODE') return `第 ${u.episodeNo} 集`
+  if (u.unitType === 'RANGE') return `${u.rangeFrom} – ${u.rangeTo} 区间`
+  return u.name || `单元 ${u.seq}`
+}
+
+function unitShots(unitId) {
+  return (d.value?.shots || []).filter((s) => s.unitId === unitId)
+}
+
+async function load() {
+  loading.value = true
+  error.value = false
+  try {
+    d.value = await getOrderDetail(props.orderId)
+    openUnits.value = []
+    buildDeliverForm()
+  } catch (err) {
+    error.value = true
+  } finally {
+    loading.value = false
+  }
+}
+
+async function onConfirm() {
+  try {
+    await showConfirmDialog({
+      title: '确认接单',
+      message: '确认后订单进入创作中，请按承诺交期完成交付；超时未确认订单会自动取消。'
+    })
+  } catch (e) {
+    return
+  }
+  confirming.value = true
+  try {
+    await confirmOrder(props.orderId)
+    showToast('已确认接单')
+    await load()
+    emit('changed')
+  } catch (err) {
+    // 拦截器已提示
+  } finally {
+    confirming.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<style scoped lang="scss">
+.order-detail {
+  min-height: 100vh;
+  padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  background: #f7f8fa;
+}
+
+.detail-body {
+  padding: 12px 0 4px;
+}
+
+.d-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+
+  .d-title {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.4;
+    flex: 1;
+  }
+
+  .d-status {
+    flex-shrink: 0;
+    font-size: 11px;
+    color: #5b4be8;
+    background: #f0edff;
+    border-radius: 3px;
+    padding: 1px 6px;
+  }
+}
+
+.d-no {
+  font-size: 11px;
+  color: #969799;
+  font-family: Consolas, monospace;
+  margin-top: 4px;
+}
+
+.d-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+
+  .tag {
+    font-size: 11px;
+    color: #646566;
+    background: #f7f8fa;
+    border-radius: 3px;
+    padding: 2px 7px;
+  }
+}
+
+.d-todo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: #fffbe8;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #ad6800;
+}
+
+.sec-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  padding-left: 8px;
+  border-left: 3px solid #5b4be8;
+}
+
+.prog {
+  margin-bottom: 12px;
+}
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+
+  .metric {
+    background: #faf9ff;
+    border-radius: 8px;
+    padding: 10px 4px;
+    text-align: center;
+
+    .mv {
+      font-size: 15px;
+      font-weight: 600;
+      color: #323233;
+    }
+
+    .mk {
+      font-size: 10.5px;
+      color: #969799;
+      margin-top: 3px;
+    }
+  }
+}
+
+.auto-tip {
+  margin-top: 12px;
+  font-size: 11.5px;
+  color: #ad6800;
+  background: #fffbe8;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.amount-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 7px 0;
+  font-size: 13px;
+  color: #646566;
+  border-bottom: 1px solid #f2f3f5;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  b {
+    font-size: 14px;
+    color: #323233;
+
+    &.red {
+      color: #ee0a24;
+      font-size: 16px;
+    }
+  }
+}
+
+.unit-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  .un {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .us {
+    font-size: 11px;
+    color: #5b4be8;
+    background: #f0edff;
+    border-radius: 3px;
+    padding: 1px 6px;
+
+    &.warn {
+      color: #ee0a24;
+      background: #fff1f0;
+    }
+  }
+}
+
+.unit-body {
+  font-size: 12px;
+  color: #646566;
+
+  .u-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+
+    .red {
+      color: #ee0a24;
+      font-weight: 600;
+    }
+
+    &.dim {
+      color: #969799;
+    }
+  }
+
+  .shots {
+    margin-top: 8px;
+    border-top: 1px dashed #ebedf0;
+    padding-top: 8px;
+
+    .shot-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 3px 0;
+
+      .s-no {
+        color: #323233;
+      }
+
+      .s-status {
+        color: #07c160;
+
+        &.bad {
+          color: #ee0a24;
+        }
+      }
+    }
+
+    .s-reject {
+      font-size: 11px;
+      color: #ee0a24;
+      line-height: 1.6;
+      margin: 2px 0;
+    }
+  }
+
+.deliver-panel {
+  margin-top: 12px;
+  border-top: 1px dashed #ebedf0;
+  padding-top: 10px;
+
+  .dp-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #323233;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    .dp-badge {
+      font-size: 10.5px;
+      font-weight: 400;
+      color: #ee0a24;
+      background: #fff1f0;
+      border-radius: 3px;
+      padding: 1px 6px;
+    }
+  }
+
+  .dp-shot {
+    background: #faf9ff;
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-top: 8px;
+
+    .dp-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+
+      .dp-no {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #323233;
+      }
+
+      .dp-tag {
+        font-size: 10.5px;
+        color: #5b4be8;
+        background: #f0edff;
+        border-radius: 3px;
+        padding: 1px 6px;
+
+        &.rework {
+          color: #ee0a24;
+          background: #fff1f0;
+        }
+      }
+    }
+
+    .dp-reject {
+      font-size: 11px;
+      color: #ee0a24;
+      line-height: 1.6;
+      margin-top: 4px;
+    }
+
+    .dp-field {
+      padding: 5px 0;
+      background: transparent;
+    }
+  }
+
+  .dp-btn {
+    margin-top: 10px;
+  }
+
+  .dp-tip {
+    font-size: 10.5px;
+    color: #969799;
+    margin-top: 8px;
+    line-height: 1.6;
+  }
+}
+}
+
+.tl-action {
+  font-size: 13px;
+  margin: 0;
+}
+
+.tl-remark {
+  font-size: 11.5px;
+  color: #646566;
+  margin: 4px 0 0;
+}
+
+.tl-time {
+  font-size: 11px;
+  color: #969799;
+  margin: 4px 0 0;
+}
+
+.detail-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background: #fff;
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.04);
+  z-index: 10;
+}
+</style>

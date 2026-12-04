@@ -1,0 +1,30 @@
+# ---- 前端依赖与构建产物 ----
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# ---- 日志与临时文件 ----
+*.log
+.vite-*
+npm-debug.log*
+
+# ---- IDE / 系统 ----
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# ---- QA 截图/过程产物（体积大，不入库） ----
+_qa/
+.qa/
+../docs/提测/screenshots/
+
+# ---- 原生套壳构建产物 ----
+android/app/build/
+android/build/
+ios/App/build/
+ios/App/Pods/
+**/android/**/assets/public/
+**/ios/**/public/

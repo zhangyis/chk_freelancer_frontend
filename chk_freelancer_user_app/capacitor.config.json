@@ -1,0 +1,23 @@
+{
+  "appId": "com.xc.chk.freelancer.user",
+  "appName": "辰汇客·接单",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true,
+    "allowNavigation": ["*"]
+  },
+  "ios": {
+    "contentInsetAdjustmentBehavior": "automatic"
+  },
+  "android": {
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "Camera": {
+      "quality": 0.8,
+      "allowEditing": false,
+      "resultType": "uri"
+    }
+  }
+}

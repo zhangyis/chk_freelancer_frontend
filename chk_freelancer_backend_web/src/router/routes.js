@@ -1,0 +1,89 @@
+/**
+ * 后台菜单
+ * 全部菜单项已按原型搭好，除工作台外均指向统一占位页，
+ * 等 chk_freelancer_backend 对应接口实现后逐个替换 component 即可。
+ */
+export const menuRoutes = [
+  {
+    path: '/dashboard',
+    meta: { title: '工作台', icon: 'DataBoard' },
+    component: () => import('@/features/dashboard/views/index.vue')
+  },
+  {
+    meta: { title: '审核中心', icon: 'Stamp' },
+    children: [
+      { path: '/audit/subject', meta: { title: '主体认证', icon: 'OfficeBuilding' }, component: () => import('@/features/enterprise/views/list.vue') },
+      { path: '/audit/work', meta: { title: '作品审核', icon: 'Picture' }, component: () => import('@/features/error/views/Placeholder.vue') },
+      { path: '/audit/demand', meta: { title: '需求审核', icon: 'Document' }, component: () => import('@/features/demand/views/list.vue') },
+      { path: '/audit/ip', meta: { title: 'IP 授权核验', icon: 'Key' }, component: () => import('@/features/error/views/Placeholder.vue') },
+      { path: '/audit/report', meta: { title: '举报处理', icon: 'Warning' }, component: () => import('@/features/error/views/Placeholder.vue') }
+    ]
+  },
+  {
+    meta: { title: '交易', icon: 'Tickets' },
+    children: [
+      { path: '/order', meta: { title: '订单管理', icon: 'Files' }, component: () => import('@/features/order/views/list.vue') },
+      { path: '/dispute', meta: { title: '争议中心', icon: 'ChatLineSquare' }, component: () => import('@/features/order/views/dispute.vue') }
+    ]
+  },
+  {
+    meta: { title: '财务', icon: 'Money' },
+    children: [
+      { path: '/finance/service-fee', meta: { title: '平台服务费', icon: 'Coin' }, component: () => import('@/features/finance/views/service-fee.vue') },
+      { path: '/finance/settlement', meta: { title: '结算流水', icon: 'Wallet' }, component: () => import('@/features/finance/views/transaction.vue') },
+      { path: '/finance/invoice', meta: { title: '发票列表', icon: 'Tickets' }, component: () => import('@/features/finance/views/invoice.vue') },
+      { path: '/finance/tax', meta: { title: '个税申报', icon: 'CreditCard' }, component: () => import('@/features/error/views/Placeholder.vue') }
+    ]
+  },
+  {
+    meta: { title: '用户', icon: 'User' },
+    children: [
+      { path: '/user/list', meta: { title: '用户管理', icon: 'UserFilled' }, component: () => import('@/features/error/views/Placeholder.vue') },
+      { path: '/user/black', meta: { title: '黑名单', icon: 'CircleClose' }, component: () => import('@/features/error/views/Placeholder.vue') }
+    ]
+  },
+  {
+    meta: { title: '运营与系统', icon: 'Setting' },
+    children: [
+      { path: '/ops/style', meta: { title: '画风词库', icon: 'Brush' }, component: () => import('@/features/error/views/Placeholder.vue') },
+      { path: '/ops/rank', meta: { title: '榜单与活动', icon: 'Trophy' }, component: () => import('@/features/error/views/Placeholder.vue') },
+      { path: '/system/role', meta: { title: '角色与权限', icon: 'Lock' }, component: () => import('@/features/error/views/Placeholder.vue') },
+      { path: '/system/log', meta: { title: '操作日志', icon: 'Memo' }, component: () => import('@/features/error/views/Placeholder.vue') }
+    ]
+  }
+]
+
+/**
+ * 详情页等不在侧边菜单展示的路由（挂到登录后布局下，但不进 Sidebar 菜单）。
+ */
+export const extraRoutes = [
+  {
+    path: '/audit/subject/detail/:id',
+    meta: { title: '主体审核详情' },
+    component: () => import('@/features/enterprise/views/detail.vue')
+  },
+  {
+    path: '/audit/demand/detail/:id',
+    meta: { title: '需求详情' },
+    component: () => import('@/features/demand/views/detail.vue')
+  },
+  {
+    path: '/order/detail/:id',
+    meta: { title: '订单详情' },
+    component: () => import('@/features/order/views/detail.vue')
+  },
+  {
+    path: '/dispute/detail/:id',
+    meta: { title: '争议详情' },
+    component: () => import('@/features/order/views/dispute-detail.vue')
+  }
+]
+
+export function flatRoutes(list) {
+  const result = []
+  list.forEach((item) => {
+    if (item.component) result.push(item)
+    if (item.children) result.push(...flatRoutes(item.children))
+  })
+  return result
+}

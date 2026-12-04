@@ -1,0 +1,811 @@
+<template>
+  <div class="page accept-page" v-loading="loading">
+    <div class="page-header">
+      <div>
+        <div class="title">
+          {{ panel.title }}
+          <el-tag size="small" :type="unitStatusType(panel.unitStatus)" style="margin-left: 8px">
+            {{ panel.unitStatusDesc }}
+          </el-tag>
+        </div>
+        <div class="sub">
+          {{ panel.orderNo }} · {{ panel.unitName }} · 本段 {{ money(panel.unitTotalAmount) }}
+        </div>
+      </div>
+      <div class="head-actions">
+        <el-button @click="$router.push(`/order/detail/${panel.orderId}`)">返回订单</el-button>
+      </div>
+    </div>
+
+    <!-- 倒计时只在「待验收」单元展示：已结算、返工中、待交付等都不该再提示自动验收 -->
+    <el-alert
+      v-if="panel.hoursToAutoAccept !== null && panel.hoursToAutoAccept !== undefined && panel.unitStatus === 'WAIT_ACCEPT'"
+      :type="panel.hoursToAutoAccept < 48 ? 'warning' : 'info'"
+      show-icon
+      :closable="false"
+      class="mb12"
+    >
+      <template #title>
+        距自动验收还剩 <b>{{ countdown(panel.hoursToAutoAccept) }}</b>。
+        <el-link v-if="panel.canExtend" type="primary" :underline="false" style="margin-left: 8px" @click="extend">
+          申请延期 3 天
+        </el-link>
+        <span v-else-if="panel.extended === 1" class="text-muted" style="margin-left: 8px">（已延期过一次）</span>
+      </template>
+    </el-alert>
+
+    <!-- 单元切换 -->
+    <div class="unit-tabs page-card mb12">
+      <div
+        v-for="u in panel.units || []"
+        :key="u.id"
+        class="unit-tab"
+        :class="{ active: u.id === panel.unitId }"
+        @click="switchUnit(u.id)"
+      >
+        <div class="u-name">{{ u.name }}</div>
+        <div class="u-meta">
+          <span class="ok">{{ u.passed }}</span> / <span class="danger">{{ u.rework }}</span> /
+          <span>{{ u.waitAccept }}</span> / <span class="muted">{{ u.waitDeliver }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 进度条 -->
+    <div class="page-card mb12 progress-card">
+      <div class="progress-left">
+        <el-progress :percentage="panel.progressPercent || 0" :stroke-width="10" />
+        <div class="progress-meta">
+          通过 <b class="ok">{{ panel.passed }}</b> · 需修改 <b class="danger">{{ panel.rework }}</b> ·
+          待验收 <b>{{ panel.waitAccept }}</b> · 待交付 <b class="muted">{{ panel.deliverable }}</b>
+          （共 {{ panel.total }} 镜）
+        </div>
+      </div>
+      <div class="progress-right">
+        <div class="unlock">
+          已解锁 <b>{{ money(panel.unlockedAmount) }}</b>
+          <span class="muted">/ 本段 {{ money(panel.unitTotalAmount) }}</span>
+        </div>
+        <div class="unlock-tip">
+          {{ panel.unlockedAmount > 0 ? '本段全部通过，已触发结算' : '本段未全部通过，暂不解冻' }}
+        </div>
+      </div>
+    </div>
+
+    <el-row :gutter="12">
+      <!-- 镜头网格 -->
+      <el-col :span="15">
+        <div class="page-card">
+          <div class="card-head">
+            <span class="card-title">镜头（{{ panel.shots?.length || 0 }}）</span>
+            <div class="batch">
+              <el-tag size="small" :type="panel.locked ? 'danger' : 'info'" effect="plain">
+                免费返工 {{ panel.reworkUsed }}/{{ panel.reworkLimit }}
+              </el-tag>
+              <el-button
+                size="small"
+                :disabled="panel.locked || settledDisabled"
+                v-perm="'order.accept'"
+                @click="batchAll(false)"
+              >
+                全部驳回
+              </el-button>
+              <el-button
+                size="small"
+                type="primary"
+                :disabled="settledDisabled"
+                v-perm="'order.accept'"
+                @click="batchAll(true)"
+              >
+                全部通过
+              </el-button>
+              <span v-if="settledDisabled" class="settled-tip">已结算不可操作</span>
+            </div>
+          </div>
+
+          <div class="shot-grid">
+            <div
+              v-for="s in panel.shots || []"
+              :key="s.id"
+              class="shot"
+              :class="[s.status.toLowerCase(), { selected: s.id === selected?.id }]"
+              @click="selected = s"
+            >
+              <div class="thumb">
+                <img v-if="s.previewUrl" :src="s.previewUrl" @error="hideImg" />
+                <div v-else class="ph">{{ s.status === 'WAIT_DELIVER' ? '未交付' : '无预览' }}</div>
+                <span class="lv" :class="s.shotLevel">{{ s.shotLevel }}</span>
+                <span class="badge" :class="s.status.toLowerCase()">{{ badgeText(s.status) }}</span>
+              </div>
+              <div class="no mono">{{ s.shotNo }}</div>
+            </div>
+            <el-empty v-if="!panel.shots?.length" description="该单元还没有镜头" />
+          </div>
+        </div>
+      </el-col>
+
+      <!-- 右侧详情 -->
+      <el-col :span="9">
+        <div class="page-card detail-card" v-if="selected">
+          <div class="card-head">
+            <span class="card-title mono">{{ selected.shotNo }}</span>
+            <el-tag size="small" :type="shotStatusType(selected.status)">{{ selected.statusDesc }}</el-tag>
+          </div>
+
+          <div class="preview">
+            <img v-if="selected.previewUrl" :src="selected.previewUrl" @error="hideImg" />
+            <div v-else class="ph">{{ selected.status === 'WAIT_DELIVER' ? '尚未交付' : '无预览图' }}</div>
+            <!-- 未通过前只给带水印预览 -->
+            <div class="watermark" v-if="selected.previewUrl && !selected.canViewOrigin">
+              <span v-for="i in 12" :key="i">辰汇客 · 未验收预览</span>
+            </div>
+            <div class="origin-tip" v-if="selected.canViewOrigin">
+              <el-icon><Unlock /></el-icon> 已通过，原件已解锁
+            </div>
+          </div>
+
+          <div class="anno-list" v-if="selected.annotations?.length">
+            <div class="anno-title">批注（{{ selected.annotations.length }}）</div>
+            <div v-for="a in selected.annotations" :key="a.id" class="anno-item">
+              <el-tag size="small" type="danger" effect="plain">{{ a.problemType }}</el-tag>
+              <span class="anno-text">{{ a.content || '未填写说明' }}</span>
+            </div>
+          </div>
+
+          <div class="reject-info" v-if="selected.rejectReason">
+            <div class="label">上次驳回原因</div>
+            <div class="text">{{ selected.rejectType }}：{{ selected.rejectReason }}</div>
+          </div>
+
+          <div class="shot-actions">
+            <el-button
+              style="flex: 1"
+              :disabled="panel.locked || selected.status === 'WAIT_DELIVER' || settledDisabled"
+              v-perm="'order.accept'"
+              @click="openReject(selected)"
+            >
+              需修改
+            </el-button>
+            <el-button
+              style="flex: 1"
+              type="primary"
+              :disabled="selected.status === 'WAIT_DELIVER' || selected.status === 'PASSED' || settledDisabled"
+              v-perm="'order.accept'"
+              @click="passOne(selected)"
+            >
+              通过
+            </el-button>
+          </div>
+          <div v-if="settledDisabled" class="settled-tip detail-tip">已结算不可操作</div>
+
+          <el-alert
+            v-if="panel.locked"
+            type="error"
+            :closable="false"
+            show-icon
+            class="mt10"
+          >
+            <template #title>
+              免费返工次数已用尽，请选择「付费返工」或「接受当前交付」
+            </template>
+          </el-alert>
+          <el-button
+            v-if="panel.locked"
+            type="warning"
+            style="width: 100%; margin-top: 8px"
+            @click="decisionVisible = true"
+          >
+            处理返工次数用尽
+          </el-button>
+        </div>
+
+        <el-empty v-else description="选择左侧镜头查看详情" />
+      </el-col>
+    </el-row>
+
+    <!-- 驳回弹窗 -->
+    <el-dialog v-model="rejectVisible" :title="`驳回 ${rejectTarget?.shotNo || ''}`" width="480px">
+      <el-form label-width="90px">
+        <el-form-item label="问题类型" required>
+          <el-select v-model="rejectForm.problemType" style="width: 100%">
+            <el-option v-for="p in problemTypes" :key="p" :label="p" :value="p" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="说明">
+          <el-input
+            v-model="rejectForm.problemContent"
+            type="textarea"
+            :rows="3"
+            placeholder="具体哪里不对，越具体返工越快"
+          />
+        </el-form-item>
+        <el-form-item label="圈选位置">
+          <div class="pos-row">
+            <el-input-number v-model="rejectForm.posX" :min="0" :max="100" :step="5" controls-position="right" />
+            <el-input-number v-model="rejectForm.posY" :min="0" :max="100" :step="5" controls-position="right" />
+            <el-input-number v-model="rejectForm.posW" :min="0" :max="100" :step="5" controls-position="right" />
+            <el-input-number v-model="rejectForm.posH" :min="0" :max="100" :step="5" controls-position="right" />
+          </div>
+          <div class="hint">X / Y / 宽 / 高，按百分比填写，可留空</div>
+        </el-form-item>
+      </el-form>
+      <el-alert type="info" :closable="false" show-icon>
+        <template #title>本段返工次数 {{ panel.reworkUsed }}/{{ panel.reworkLimit }}，本轮驳回将占用 1 次</template>
+      </el-alert>
+      <template #footer>
+        <el-button @click="rejectVisible = false">取消</el-button>
+        <el-button type="danger" :loading="submitting" @click="doReject">确认需修改</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 返工决策 -->
+    <el-dialog v-model="decisionVisible" title="返工次数已用尽" width="460px">
+      <p class="decision-tip">免费返工次数已用完，请二选一：</p>
+      <div class="decision-options">
+        <div class="opt" @click="doDecision('PAID')">
+          <div class="opt-title">付费返工</div>
+          <div class="opt-desc">按该单元镜头单价 50% 计费，解锁一轮继续改</div>
+        </div>
+        <div class="opt" @click="doDecision('ACCEPT')">
+          <div class="opt-title">接受当前交付</div>
+          <div class="opt-desc">剩余镜头全部置为通过，本段立即结算</div>
+        </div>
+      </div>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Unlock } from '@element-plus/icons-vue'
+import { getPanel, acceptShot, batchAccept, reworkDecision, extendAutoAccept } from '@/features/accept/api'
+import { getOrderPage } from '@/features/order/api'
+import { money, countdown, unitStatusType, shotStatusType } from '@/utils/format'
+
+const route = useRoute()
+const router = useRouter()
+const loading = ref(false)
+const submitting = ref(false)
+const panel = ref({})
+// 页内已解析的订单 ID：菜单直接进「逐镜验收」时 route.params.orderId 为 undefined，切换单元要用它兜底
+const currentOrderId = ref(null)
+const selected = ref(null)
+const rejectVisible = ref(false)
+const decisionVisible = ref(false)
+const rejectTarget = ref(null)
+
+// 单元已结算或订单已完成：所有验收按钮统一置灰（后端 assertUnitWritable 已拦截，前端同步禁用）
+const settledDisabled = computed(() =>
+  panel.value.unitStatus === 'SETTLED' || panel.value.orderStatus === 'FINISHED'
+)
+
+const problemTypes = ['角色不一致', '画风跑偏', '等级不符', '细节错误', '需求理解偏差', '新增需求']
+const rejectForm = reactive({
+  problemType: '角色不一致',
+  problemContent: '',
+  posX: null,
+  posY: null,
+  posW: null,
+  posH: null
+})
+
+function badgeText(status) {
+  return { WAIT_DELIVER: '待交付', WAIT_ACCEPT: '待验', PASSED: '通过', REWORK: '改' }[status] || ''
+}
+
+function hideImg(e) {
+  e.target.style.visibility = 'hidden'
+}
+
+/**
+ * 菜单直接点「逐镜验收」时没有 orderId：先取一单可验收的订单兜底，
+ * 避免用 undefined 调接口报「参数格式不正确」。
+ */
+async function resolveOrderId() {
+  const fromRoute = route.params.orderId
+  if (fromRoute) return fromRoute
+  const data = await getOrderPage({ pageNum: 1, pageSize: 20 })
+  const list = data.list || []
+  const priority = ['WAIT_ACCEPT', 'REWORKING', 'DELIVERING', 'CREATING']
+  const hit = priority.map((s) => list.find((o) => o.status === s)).find(Boolean) || list[0]
+  return hit ? hit.id : null
+}
+
+async function load() {
+  loading.value = true
+  try {
+    const orderId = await resolveOrderId()
+    if (!orderId) {
+      ElMessage.warning('暂无可验收的订单，请从订单管理进入')
+      router.replace('/order')
+      return
+    }
+    currentOrderId.value = orderId
+    panel.value = await getPanel(orderId, route.query.unitId)
+    const first = (panel.value.shots || []).find((s) => s.status !== 'PASSED')
+    selected.value = first || panel.value.shots?.[0] || null
+  } finally {
+    loading.value = false
+  }
+}
+
+async function switchUnit(unitId) {
+  const orderId = panel.value.orderId || currentOrderId.value || route.params.orderId
+  if (!orderId) return
+  loading.value = true
+  try {
+    panel.value = await getPanel(orderId, unitId)
+    const first = (panel.value.shots || []).find((s) => s.status !== 'PASSED')
+    selected.value = first || panel.value.shots?.[0] || null
+  } finally {
+    loading.value = false
+  }
+}
+
+async function passOne(shot) {
+  const res = await acceptShot({ shotId: shot.id, pass: true })
+  afterAccept(res)
+}
+
+function openReject(shot) {
+  rejectTarget.value = shot
+  rejectForm.problemType = '角色不一致'
+  rejectForm.problemContent = ''
+  rejectForm.posX = null
+  rejectForm.posY = null
+  rejectForm.posW = null
+  rejectForm.posH = null
+  rejectVisible.value = true
+}
+
+async function doReject() {
+  submitting.value = true
+  try {
+    const res = await acceptShot({
+      shotId: rejectTarget.value.id,
+      pass: false,
+      problemType: rejectForm.problemType,
+      problemContent: rejectForm.problemContent,
+      posX: rejectForm.posX,
+      posY: rejectForm.posY,
+      posW: rejectForm.posW,
+      posH: rejectForm.posH
+    })
+    rejectVisible.value = false
+    afterAccept(res)
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function batchAll(pass) {
+  const action = pass ? '通过' : '驳回'
+  await ElMessageBox.confirm(
+    pass
+      ? '将本段所有待验收镜头置为通过，确定？'
+      : '将本段所有待验收镜头置为需修改，会占用 1 次返工，确定？',
+    `全部${action}`,
+    { type: pass ? 'info' : 'warning' }
+  )
+  const res = await batchAccept({
+    unitId: panel.value.unitId,
+    pass,
+    problemType: pass ? null : '画风跑偏',
+    problemContent: pass ? null : '整批不符合基准'
+  })
+  afterAccept(res)
+}
+
+async function doDecision(decision) {
+  const res = await reworkDecision({ unitId: panel.value.unitId, decision })
+  decisionVisible.value = false
+  ElMessage.success(decision === 'PAID' ? '已解锁一轮返工' : '已接受当前交付并结算')
+  await load()
+}
+
+async function extend() {
+  await extendAutoAccept({ orderId: panel.value.orderId, days: 3, reason: '需要更多时间验收' })
+  ElMessage.success('已延期 3 天')
+  load()
+}
+
+function afterAccept(res) {
+  if (res.allPassed) {
+    ElMessage.success(`本段全部通过，已结算 ${money(res.unlockedAmount)}`)
+  } else {
+    ElMessage.success('已保存')
+  }
+  load()
+}
+
+onMounted(load)
+</script>
+
+<style scoped lang="scss">
+.mb12 {
+  margin-bottom: 12px;
+}
+
+.mt10 {
+  margin-top: 10px;
+}
+
+.settled-tip {
+  font-size: 11.5px;
+  color: #f56c6c;
+  white-space: nowrap;
+
+  &.detail-tip {
+    margin-top: 8px;
+    text-align: center;
+  }
+}
+
+.unit-tabs {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 12px 14px;
+}
+
+.unit-tab {
+  min-width: 150px;
+  border: 1px solid #eef0f5;
+  border-radius: 8px;
+  padding: 8px 11px;
+  cursor: pointer;
+  transition: all 0.15s;
+
+  &:hover {
+    border-color: #d8d2fb;
+  }
+
+  &.active {
+    border-color: #5b4be8;
+    background: #f6f4ff;
+  }
+
+  .u-name {
+    font-size: 12.5px;
+    margin-bottom: 3px;
+  }
+
+  .u-meta {
+    font-size: 11px;
+    color: #8d94a6;
+
+    .ok {
+      color: #22a06b;
+    }
+
+    .danger {
+      color: #f56c6c;
+    }
+
+    .muted {
+      color: #b6bccb;
+    }
+  }
+}
+
+.progress-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.progress-left {
+  flex: 1;
+
+  .progress-meta {
+    font-size: 11.5px;
+    color: #8d94a6;
+    margin-top: 6px;
+
+    .ok {
+      color: #22a06b;
+    }
+
+    .danger {
+      color: #f56c6c;
+    }
+
+    .muted {
+      color: #b6bccb;
+    }
+  }
+}
+
+.progress-right {
+  text-align: right;
+  min-width: 190px;
+
+  .unlock {
+    font-size: 13px;
+
+    b {
+      font-size: 17px;
+      color: #5b4be8;
+    }
+  }
+
+  .unlock-tip {
+    font-size: 11px;
+    color: #a0a6b8;
+    margin-top: 2px;
+  }
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+
+  .card-title {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .batch {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+}
+
+.shot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 9px;
+  max-height: 620px;
+  overflow-y: auto;
+}
+
+.shot {
+  cursor: pointer;
+
+  .thumb {
+    position: relative;
+    height: 66px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #f2f3f8;
+    display: grid;
+    place-items: center;
+    border: 2px solid transparent;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .ph {
+      font-size: 10.5px;
+      color: #b6bccb;
+    }
+
+    .lv {
+      position: absolute;
+      left: 3px;
+      top: 3px;
+      font-size: 9px;
+      color: #fff;
+      border-radius: 3px;
+      padding: 0 4px;
+      background: #9aa1b1;
+
+      &.A {
+        background: #f56c6c;
+      }
+
+      &.B {
+        background: #5b4be8;
+      }
+
+      &.C {
+        background: #8d94a6;
+      }
+    }
+
+    .badge {
+      position: absolute;
+      right: 3px;
+      bottom: 3px;
+      font-size: 9px;
+      color: #fff;
+      border-radius: 3px;
+      padding: 0 4px;
+
+      &.passed {
+        background: #22a06b;
+      }
+
+      &.rework {
+        background: #f56c6c;
+      }
+
+      &.wait_accept {
+        background: #e6a23c;
+      }
+
+      &.wait_deliver {
+        background: #b6bccb;
+      }
+    }
+  }
+
+  .no {
+    font-size: 9.5px;
+    color: #8d94a6;
+    margin-top: 2px;
+    text-align: center;
+  }
+
+  &.rework .thumb {
+    border-color: #fbc4c4;
+  }
+
+  &.selected .thumb {
+    border-color: #5b4be8;
+    box-shadow: 0 0 0 3px rgba(91, 75, 232, 0.14);
+  }
+}
+
+.detail-card {
+  .preview {
+    position: relative;
+    height: 220px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #f2f3f8;
+    display: grid;
+    place-items: center;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .ph {
+      font-size: 12px;
+      color: #b6bccb;
+    }
+
+    .watermark {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-content: center;
+      justify-content: center;
+      gap: 22px 30px;
+      transform: rotate(-24deg);
+      pointer-events: none;
+
+      span {
+        font-size: 10px;
+        color: rgba(91, 75, 232, 0.32);
+        white-space: nowrap;
+      }
+    }
+
+    .origin-tip {
+      position: absolute;
+      left: 8px;
+      bottom: 8px;
+      background: rgba(34, 160, 107, 0.92);
+      color: #fff;
+      font-size: 11px;
+      border-radius: 4px;
+      padding: 2px 8px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+  }
+
+  .anno-list {
+    margin-top: 10px;
+
+    .anno-title {
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .anno-item {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      font-size: 11.5px;
+      padding: 4px 0;
+
+      .anno-text {
+        color: #6b7280;
+        line-height: 1.6;
+      }
+    }
+  }
+
+  .reject-info {
+    margin-top: 10px;
+    background: #fff8f8;
+    border: 1px solid #fde2e2;
+    border-radius: 6px;
+    padding: 8px 10px;
+
+    .label {
+      font-size: 11px;
+      color: #f56c6c;
+      margin-bottom: 3px;
+    }
+
+    .text {
+      font-size: 11.5px;
+      color: #6b7280;
+      line-height: 1.6;
+    }
+  }
+
+  .shot-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+  }
+}
+
+.pos-row {
+  display: flex;
+  gap: 6px;
+
+  :deep(.el-input-number) {
+    width: 80px;
+  }
+}
+
+.hint {
+  font-size: 11px;
+  color: #a0a6b8;
+  margin-top: 3px;
+}
+
+.decision-tip {
+  font-size: 13px;
+  color: #6b7280;
+  margin: 0 0 12px;
+}
+
+.decision-options {
+  display: grid;
+  gap: 10px;
+
+  .opt {
+    border: 1px solid #eef0f5;
+    border-radius: 8px;
+    padding: 12px 14px;
+    cursor: pointer;
+
+    &:hover {
+      border-color: #5b4be8;
+      background: #f8f7ff;
+    }
+
+    .opt-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      margin-bottom: 3px;
+    }
+
+    .opt-desc {
+      font-size: 11.5px;
+      color: #8d94a6;
+    }
+  }
+}
+</style>

@@ -1,0 +1,31 @@
+{
+  "name": "chk_freelancer_user_app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "辰汇客 · C 端接单人 H5",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/camera": "^8.2.7",
+    "@capacitor/core": "^8.3.7",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/status-bar": "^8.0.4",
+    "axios": "^1.6.8",
+    "pinia": "^2.1.7",
+    "vant": "^4.8.11",
+    "vue": "^3.4.21",
+    "vue-router": "^4.3.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^8.3.7",
+    "@capacitor/cli": "^8.3.7",
+    "@capacitor/ios": "^8.3.7",
+    "@vitejs/plugin-vue": "^5.0.4",
+    "sass": "^1.108.2",
+    "vite": "^5.2.8"
+  }
+}
