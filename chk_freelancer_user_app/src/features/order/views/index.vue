@@ -92,6 +92,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import OrderDetail from '@/features/order/views/detail.vue'
 import MyApplies from '@/features/apply/views/my-applies.vue'
 import { getOrderPage } from '@/features/order/api'
@@ -110,6 +111,9 @@ const mode = ref('order')
 const view = ref('list')
 const activeId = ref(null)
 
+const route = useRoute()
+const router = useRouter()
+
 const activeTab = ref(0)
 const loading = ref(false)
 const loadingMore = ref(false)
@@ -121,13 +125,27 @@ const total = ref(0)
 
 const pages = computed(() => Math.ceil(total.value / pageSize))
 
+/**
+ * 把当前打开的订单写进地址栏（?orderId=xx）。
+ * 登录态过期跳登录时，拦截器会把当前完整地址作为 redirect 带回，
+ * 重新登录后能直接恢复到这张订单的交付页，而不是丢回列表（B25）。
+ */
+function syncOrderQuery(id) {
+  const query = { ...route.query }
+  if (id) query.orderId = String(id)
+  else delete query.orderId
+  router.replace({ path: route.path, query })
+}
+
 function openDetail(o) {
   activeId.value = o.id
   view.value = 'detail'
+  syncOrderQuery(o.id)
 }
 
 function backToList() {
   view.value = 'list'
+  syncOrderQuery(null)
 }
 
 function buildParams() {
@@ -182,7 +200,16 @@ watch(mode, () => {
   if (mode.value === 'order') reload()
 })
 
-onMounted(load)
+onMounted(() => {
+  // 登录过期后带 redirect 回跳：?orderId=xx 直接进这张订单的详情/交付页
+  const qid = route.query.orderId
+  if (qid) {
+    activeId.value = qid
+    view.value = 'detail'
+    return
+  }
+  load()
+})
 </script>
 
 <style scoped lang="scss">

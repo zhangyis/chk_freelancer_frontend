@@ -202,7 +202,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { showConfirmDialog, showToast } from 'vant'
 import { getOrderDetail, confirmOrder, deliverOrder } from '@/features/order/api'
 import { money, datetime } from '@/shared/format'
@@ -238,12 +238,41 @@ function reworkCount(unitId) {
 
 /** 为可交付镜头初始化表单；重交镜头带回驳回原因提示 */
 function buildDeliverForm() {
+  const draft = loadDraft()
   for (const s of d.value?.shots || []) {
     if (s.canDeliver && !deliverForm[s.id]) {
-      deliverForm[s.id] = { previewUrl: '', originUrl: '', videoUrl: '', duration: '' }
+      deliverForm[s.id] = { previewUrl: '', originUrl: '', videoUrl: '', duration: '', ...(draft[s.id] || {}) }
     }
   }
 }
+
+/* ---------- 交付草稿：登录过期被踢回登录页时，已填地址不丢（B25） ---------- */
+
+const draftKey = () => `chk_fl_deliver_draft:${props.orderId}`
+
+function loadDraft() {
+  try {
+    return JSON.parse(sessionStorage.getItem(draftKey()) || '{}') || {}
+  } catch (e) {
+    return {}
+  }
+}
+
+function saveDraft() {
+  try {
+    sessionStorage.setItem(draftKey(), JSON.stringify(deliverForm))
+  } catch (e) {
+    // 隐私模式/配额满：草稿非关键路径，静默降级
+  }
+}
+
+/** 交付成功后清掉已提交镜头的草稿，避免下次带出旧地址 */
+function clearDraftShots(shotIds) {
+  for (const id of shotIds) delete deliverForm[id]
+  saveDraft()
+}
+
+watch(deliverForm, saveDraft, { deep: true })
 
 async function onDeliver(unit) {
   if (deliveringUnit.value) return
@@ -268,9 +297,12 @@ async function onDeliver(unit) {
     const res = await deliverOrder(props.orderId, { unitId: unit.id, shots })
     showToast(res?.message || '交付已提交，等待验收')
     await load()
+    // 刷新后再清草稿：此时已交镜头不再可交付，删键不会影响渲染
+    clearDraftShots(shots.map((s) => s.shotId))
     emit('changed')
   } catch (err) {
-    // 拦截器已提示（仅待交付镜头可交 / 单元状态不符等）
+    // 拦截器已提示（仅待交付镜头可交 / 单元状态不符等）；
+    // 登录过期时会提示并带 redirect 跳登录，草稿保留，回跳后可继续提交
   } finally {
     deliveringUnit.value = null
   }
@@ -309,7 +341,9 @@ async function load() {
     openUnits.value = []
     buildDeliverForm()
   } catch (err) {
-    error.value = true
+    // 登录过期：拦截器已提示并带 redirect 跳登录，这里不闪「加载失败」
+    const expired = err?.response?.status === 401 || err?.message === '登录已过期'
+    if (!expired) error.value = true
   } finally {
     loading.value = false
   }
