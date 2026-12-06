@@ -36,3 +36,29 @@ export const TARGET_TYPE_OPTIONS = [
   { value: 'COMMENT', label: '评论' },
   { value: 'USER', label: '用户' }
 ]
+
+/* -------------------- 申诉复核（U6） -------------------- */
+
+/** 申诉单分页：{ pageNum, pageSize, status, targetType, keyword } */
+export const pageAppeal = (data) => request.post('/api/backend/report/appeal/page', data)
+
+/** 申诉详情：含原工单、作品摘要、评论正文、被处置方与本工单扣分流水 */
+export const appealDetail = (id) => request.get(`/api/backend/report/appeal/${id}`)
+
+/** 复核页选项：开放天数、复核时限、待复核/超时数量 */
+export const appealOptions = () => request.post('/api/backend/report/appeal/options')
+
+/** 复核申诉：{ appealId, approved, note } */
+export const handleAppeal = (data) => request.post('/api/backend/report/appeal/handle', data)
+
+export const APPEAL_STATUS_OPTIONS = [
+  { value: 'PENDING', label: '待复核' },
+  { value: 'REVOKED', label: '申诉成立' },
+  { value: 'UPHELD', label: '维持原判' }
+]
+
+export const APPEAL_STATUS_TAG = {
+  PENDING: 'warning',
+  REVOKED: 'success',
+  UPHELD: 'info'
+}

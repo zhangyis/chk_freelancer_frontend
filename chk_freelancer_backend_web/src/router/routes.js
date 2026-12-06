@@ -17,6 +17,7 @@ export const menuRoutes = [
       { path: '/audit/demand', meta: { title: '需求审核', icon: 'Document' }, component: () => import('@/features/demand/views/list.vue') },
       { path: '/audit/ip', meta: { title: 'IP 授权核验', icon: 'Key' }, component: () => import('@/features/error/views/Placeholder.vue') },
       { path: '/audit/report', meta: { title: '举报处理', icon: 'Warning' }, component: () => import('@/features/report/views/list.vue') },
+      { path: '/audit/appeal', meta: { title: '申诉复核', icon: 'ChatDotSquare' }, component: () => import('@/features/report/views/appeal.vue') },
       { path: '/audit/risk', meta: { title: '刷分检测', icon: 'DataAnalysis' }, component: () => import('@/features/risk/views/list.vue') }
     ]
   },

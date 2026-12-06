@@ -48,7 +48,7 @@
       <van-cell title="我的举报" is-link to="/notifications?tab=1" />
       <van-cell title="实名认证" is-link :value="realNameText" />
       <van-cell title="我的申请" is-link to="/orders" />
-      <van-cell title="争议与申诉" is-link />
+      <van-cell title="争议与申诉" is-link to="/appeals" />
     </van-cell-group>
 
     <div style="padding: 16px">

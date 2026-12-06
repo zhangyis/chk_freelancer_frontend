@@ -15,3 +15,23 @@ export const submitReport = (data) => request.post('/report/submit', data)
 
 /** 我提交的举报分页：{ pageNum, pageSize, status } */
 export const getMyReportPage = (params) => request.post('/report/page', params)
+
+/* -------------------- 申诉（U6） -------------------- */
+
+/** 申诉页选项：{ appealDays, reasonMaxChars, reviewSlaHours } */
+export const getAppealOptions = () => request.post('/report/appeal/options')
+
+/** 我受到的处置（申诉入口）：{ pageNum, pageSize, status } */
+export const getMyPunishments = (params) => request.post('/report/appeal/punishments', params)
+
+/** 提交申诉：{ reportId, reason } */
+export const submitAppeal = (data) => request.post('/report/appeal/submit', data)
+
+/** 我的申诉记录：{ pageNum, pageSize, status } */
+export const getMyAppealPage = (params) => request.post('/report/appeal/page', params)
+
+export const APPEAL_STATUS_TAG = {
+  PENDING: '待复核',
+  REVOKED: '处罚已撤销',
+  UPHELD: '维持原判'
+}

@@ -90,6 +90,11 @@ const router = useRouter()
 // 支持 /notifications?tab=1 直接打开「我的举报」
 const tab = ref(Number(route.query.tab) === 1 ? 1 : 0)
 
+/**
+ * U6：申诉流程通知（申诉提交 / 复核结果），点击后进「我的申诉」查看进度
+ */
+const APPEAL_NOTICE_TYPES = ['APPEAL_SUBMITTED', 'APPEAL_APPROVED', 'APPEAL_REJECTED']
+
 /* -------------------- 通知 -------------------- */
 const notices = ref([])
 const noticeLoading = ref(false)
@@ -122,12 +127,26 @@ function reloadNotice() {
 }
 
 async function openNotice(item) {
-  if (item.read) return
-  try {
-    await readNotification({ id: item.id })
-    item.read = true
-  } catch (e) {
-    // 拦截器已提示
+  if (!item.read) {
+    try {
+      await readNotification({ id: item.id })
+      item.read = true
+    } catch (e) {
+      // 拦截器已提示
+    }
+  }
+  // U6：与处置申诉相关的通知，直接进申诉页；处罚通知带上工单号，进页面自动弹出申诉表单
+  if (item.type === 'VIOLATION_PENALTY' && item.refType === 'REPORT') {
+    router.push({ path: '/appeals', query: { reportId: item.refId } })
+    return
+  }
+  if (APPEAL_NOTICE_TYPES.includes(item.type)) {
+    router.push('/appeals')
+    return
+  }
+  // 原举报人收到「处置已撤销」，回到我的举报看结果
+  if (item.type === 'REPORT_REVOKED') {
+    router.push({ path: '/notifications', query: { tab: 1 } })
   }
 }
 
