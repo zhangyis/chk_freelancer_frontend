@@ -16,6 +16,7 @@ const routes = [
     component: () => import('@/features/notification/views/index.vue'),
     meta: { title: '消息中心' }
   },
+  { path: '/credit', component: () => import('@/features/credit/views/index.vue'), meta: { title: '信誉分' } },
   { path: '/profile', component: () => import('@/features/wallet/views/profile.vue'), meta: { title: '我的' } }
 ]
 

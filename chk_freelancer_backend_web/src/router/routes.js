@@ -39,6 +39,7 @@ export const menuRoutes = [
     meta: { title: '用户', icon: 'User' },
     children: [
       { path: '/user/list', meta: { title: '用户管理', icon: 'UserFilled' }, component: () => import('@/features/error/views/Placeholder.vue') },
+      { path: '/user/credit', meta: { title: '信誉分管理', icon: 'Medal' }, component: () => import('@/features/credit/views/list.vue') },
       { path: '/user/black', meta: { title: '黑名单', icon: 'CircleClose' }, component: () => import('@/features/error/views/Placeholder.vue') }
     ]
   },

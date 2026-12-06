@@ -19,8 +19,11 @@
       <van-icon name="arrow" class="head-arrow" />
     </div>
 
-    <div class="credit card">
-      <div class="credit-title">信誉</div>
+    <div class="credit card" @click="gotoCredit">
+      <div class="credit-title">
+        <span>信誉</span>
+        <span class="credit-score">信誉分 {{ profile.creditScore ?? '—' }}<van-icon name="arrow" /></span>
+      </div>
       <div class="credit-row">
         <div class="item">
           <div class="v">{{ fmtRate(profile.firstPassRate) }}</div>
@@ -35,11 +38,12 @@
           <div class="k">完成单</div>
         </div>
       </div>
-      <div class="credit-tip">好评持续累积可提升等级，等级影响佣金与派单权重</div>
+      <div class="credit-tip">信誉分影响等级展示与接单资格，点击查看明细与规则</div>
     </div>
 
     <van-cell-group inset>
       <van-cell title="钱包与结算单" is-link @click="view = 'wallet'" />
+      <van-cell title="信誉分与流水" is-link to="/credit" :value="`${profile.creditScore ?? '—'} 分`" />
       <van-cell title="消息中心" is-link to="/notifications" :value="unreadText" />
       <van-cell title="我的举报" is-link to="/notifications?tab=1" />
       <van-cell title="实名认证" is-link :value="realNameText" />
@@ -116,6 +120,11 @@ function logout() {
   removeToken()
   router.replace('/login')
 }
+
+/** 信誉分入口（U4）：卡片与列表项都进「我的信誉分」页 */
+function gotoCredit() {
+  router.push('/credit')
+}
 </script>
 
 <style scoped lang="scss">
@@ -174,6 +183,18 @@ function logout() {
     font-size: 12.5px;
     font-weight: 600;
     margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    .credit-score {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: #5b4be8;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
   }
 
   .credit-row {
