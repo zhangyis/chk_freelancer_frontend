@@ -61,11 +61,21 @@
       <van-cell-group v-if="form.workType === 'VIDEO'" inset title="视频">
         <div class="uploader-box">
           <div v-if="video.url" class="video-item">
-            <video :src="video.url" controls playsinline class="video-player" />
+            <video
+              :src="video.url"
+              :poster="video.coverUrl || undefined"
+              controls
+              playsinline
+              class="video-player"
+            />
             <div class="video-meta">
               <span>{{ video.duration }} 秒</span>
               <span>{{ sizeText(video.sizeBytes) }}</span>
+              <span class="link ml-auto" @click="pickCover">{{ coverUploading ? '上传中…' : (video.coverUrl ? '换封面' : '选封面') }}</span>
               <span class="link" @click="clearVideo">重新上传</span>
+            </div>
+            <div v-if="!video.coverUrl" class="cover-tip">
+              未生成封面（视频开头可能是黑场/纯色板），可点「选封面」手动上传一张
             </div>
           </div>
           <div v-else class="pick" @click="pickVideo">
@@ -81,6 +91,7 @@
           </div>
         </div>
         <input ref="videoInput" type="file" accept="video/mp4,video/quicktime,.mp4,.mov" class="hidden-input" @change="onVideoPick" />
+        <input ref="coverInput" type="file" accept="image/*" class="hidden-input" @change="onCoverPick" />
       </van-cell-group>
 
       <!-- 图片：1~9 张 -->
@@ -137,6 +148,7 @@ import {
   updateWork,
   uploadWorkFile
 } from '@/features/work/api'
+import { captureVideoCover } from '@/features/work/cover-capture'
 
 const props = defineProps({
   workId: { type: [Number, String], default: null }
@@ -164,10 +176,12 @@ const form = reactive({
 })
 
 const imageFiles = ref([])
-const video = reactive({ url: '', duration: null, sizeBytes: 0 })
+const video = reactive({ url: '', duration: null, sizeBytes: 0, coverUrl: '' })
 const videoInput = ref(null)
 const videoUploading = ref(false)
 const videoProgress = ref(0)
+const coverInput = ref(null)
+const coverUploading = ref(false)
 
 const limits = computed(() => ({
   videoMaxDurationSec: options.value.videoMaxDurationSec || 60,
@@ -253,7 +267,17 @@ async function onVideoPick(e) {
     video.url = res.url
     video.duration = res.duration
     video.sizeBytes = res.sizeBytes
-    showToast(`上传成功，时长 ${res.duration} 秒`)
+    // U8：服务端上传后已自动截帧；没截出非空帧时浏览器端兜底截帧再传一张图当封面
+    video.coverUrl = res.coverUrl || ''
+    if (!video.coverUrl) {
+      const blob = await captureVideoCover(file)
+      video.coverUrl = blob ? await uploadCoverBlob(blob) : ''
+    }
+    if (video.coverUrl) {
+      showToast(`上传成功，时长 ${res.duration} 秒`)
+    } else {
+      showToast('视频无法生成封面，请重新上传或手动上传封面')
+    }
   } catch (err) {
     // 拦截器已提示（含「超过 60 秒」「无法读取时长」等服务端文案）
   } finally {
@@ -261,10 +285,44 @@ async function onVideoPick(e) {
   }
 }
 
+/** 兜底截帧结果（Blob）→ 走现有图片上传接口，拿站内地址当封面 */
+async function uploadCoverBlob(blob) {
+  try {
+    const file = new File([blob], 'cover.jpg', { type: 'image/jpeg' })
+    const res = await uploadWorkFile(file, 'image')
+    return res.url || ''
+  } catch (e) {
+    return ''
+  }
+}
+
+/** 手动选一张本地图片当封面（兜底截帧也失败时的最后手段） */
+function pickCover() {
+  if (coverUploading.value) return
+  coverInput.value?.click()
+}
+
+async function onCoverPick(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  coverUploading.value = true
+  try {
+    const res = await uploadWorkFile(file, 'image')
+    video.coverUrl = res.url || ''
+    if (video.coverUrl) showToast('封面已更新')
+  } catch (err) {
+    // 拦截器已提示
+  } finally {
+    coverUploading.value = false
+  }
+}
+
 function clearVideo() {
   video.url = ''
   video.duration = null
   video.sizeBytes = 0
+  video.coverUrl = ''
 }
 
 /* ---------------- 提交 ---------------- */
@@ -276,7 +334,13 @@ function buildAssets() {
   }
   if (form.workType === 'VIDEO') {
     return video.url
-      ? [{ assetType: 'VIDEO', url: video.url, duration: video.duration, sizeBytes: video.sizeBytes }]
+      ? [{
+          assetType: 'VIDEO',
+          url: video.url,
+          coverUrl: video.coverUrl || undefined,
+          duration: video.duration,
+          sizeBytes: video.sizeBytes
+        }]
       : []
   }
   return []
@@ -346,6 +410,7 @@ async function init() {
         video.url = assets[0].url
         video.duration = assets[0].duration
         video.sizeBytes = assets[0].sizeBytes
+        video.coverUrl = assets[0].coverUrl || ''
       }
     }
   } catch (e) {
@@ -457,6 +522,7 @@ onMounted(init)
 
   .video-meta {
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
     align-items: center;
     font-size: 11.5px;
@@ -465,8 +531,21 @@ onMounted(init)
 
     .link {
       color: #5b4be8;
+    }
+
+    .ml-auto {
       margin-left: auto;
     }
+  }
+
+  .cover-tip {
+    margin-top: 6px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: #fff8e6;
+    color: #b8860b;
+    font-size: 11px;
+    line-height: 1.6;
   }
 }
 

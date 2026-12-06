@@ -20,9 +20,14 @@
     </div>
 
     <template v-else>
-      <!-- 视频 -->
+      <!-- 视频：有封面则作为 poster（U8），无封面时播放器黑屏，下方给一行提示 -->
       <div v-if="data.workType === 'VIDEO' && videoAsset" class="media">
-        <video :src="videoAsset.url" :poster="videoAsset.coverUrl || undefined" controls playsinline class="player" />
+        <video :src="videoAsset.url"
+               :poster="videoAsset.coverUrl || data.coverUrl || undefined"
+               controls playsinline class="player" />
+        <div v-if="!videoAsset.coverUrl && !data.coverUrl" class="no-cover-tip">
+          该视频暂无封面，可直接播放观看
+        </div>
       </div>
 
       <!-- 图片：轮播，点击看大图 -->
@@ -196,6 +201,18 @@ onMounted(load)
     max-height: 60vh;
     display: block;
     background: #000;
+  }
+
+  .no-cover-tip {
+    position: absolute;
+    left: 10px;
+    bottom: 8px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+    font-size: 11px;
+    pointer-events: none;
   }
 
   .swipe {

@@ -64,6 +64,11 @@
           <div class="wc-cover">
             <img v-if="w.coverUrl" :src="w.coverUrl" alt="" />
             <van-icon v-else :name="iconOf(w.workType)" class="ph" />
+            <!-- U8：视频有封面时给播放角标；没封面给出提示，避免看起来像图片作品 -->
+            <span v-if="w.workType === 'VIDEO' && w.coverUrl" class="play-badge">
+              <van-icon name="play" />
+            </span>
+            <span v-else-if="w.workType === 'VIDEO'" class="ph-tip">无封面</span>
             <span v-if="w.workType === 'VIDEO' && w.duration" class="dur">{{ w.duration }}s</span>
           </div>
           <div class="wc-info">
@@ -280,6 +285,32 @@ onMounted(load)
     .ph {
       font-size: 24px;
       color: #c8c9cc;
+    }
+
+    .ph-tip {
+      position: absolute;
+      bottom: 4px;
+      left: 4px;
+      font-size: 10px;
+      color: #969799;
+      background: rgba(255, 255, 255, 0.85);
+      border-radius: 3px;
+      padding: 0 4px;
+    }
+
+    .play-badge {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.45);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
     }
 
     .dur {

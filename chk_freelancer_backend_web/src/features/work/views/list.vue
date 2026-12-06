@@ -46,7 +46,7 @@
                 fit="cover"
                 class="thumb"
               />
-              <span v-else class="text-muted">-</span>
+              <span v-else class="text-muted">{{ row.workType === 'VIDEO' ? '无封面' : '-' }}</span>
             </template>
           </el-table-column>
           <el-table-column prop="title" label="标题" min-width="200" show-overflow-tooltip />
