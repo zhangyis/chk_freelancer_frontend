@@ -1,10 +1,10 @@
 import request from '@/utils/request'
 
-/** 发布页选项与上限（作品类型、画风候选、视频/图片/文案限制） */
-export const getWorkOptions = () => request.get('/work/options')
+/** 发布页选项与上限（作品类型、画风候选、视频/图片/文案限制），无入参 */
+export const getWorkOptions = () => request.post('/work/options')
 
-/** 我的作品分页：{ pageNum, pageSize, workType, status } */
-export const getWorkPage = (params) => request.get('/work/page', { params })
+/** 我的作品分页（POST body）：{ pageNum, pageSize, workType, status } */
+export const getWorkPage = (params) => request.post('/work/page', params)
 
 /** 作品详情：含素材列表与剧本文案正文 */
 export const getWorkDetail = (id) => request.get(`/work/detail/${id}`)
