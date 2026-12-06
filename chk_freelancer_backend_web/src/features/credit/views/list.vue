@@ -5,8 +5,12 @@
         <div class="title">信誉分管理</div>
         <div class="sub">
           接单门槛 {{ options.applyMin ?? '-' }} 分 · 金牌 ≥ {{ options.goldMin ?? '-' }} · 白银 ≥
-          {{ options.silverMin ?? '-' }} · 优质作品 +{{ options.goodWorkBonus ?? 0 }}/作品（每月上限
+          {{ options.silverMin ?? '-' }} · 优质作品 +{{ options.goodWorkBonus ?? 0 }}/作品（审核通过满
+          {{ options.goodWorkDays ?? '-' }} 天、互动 ≥ {{ options.goodWorkMinInteractions ?? '-' }} 分，每月上限
           {{ options.goodWorkCap ?? 0 }}）
+        </div>
+        <div class="sub tip">
+          互动口径：{{ options.rewardFormula || '点赞×1 + 收藏×2 + 评论×3 + 浏览折算' }}；日批跑每天 04:20 自动执行（与下方按钮同一套逻辑，幂等）
         </div>
       </div>
       <div class="head-actions">
@@ -194,13 +198,21 @@
     </el-dialog>
 
     <!-- 批跑结果 -->
-    <el-dialog v-model="runDialog" :title="runTitle" width="560px">
+    <el-dialog v-model="runDialog" :title="runTitle" width="620px">
       <el-descriptions :column="2" border size="small" v-if="runResult">
         <el-descriptions-item label="模式">{{ runResult.dryRun ? '演练（未写库）' : '已执行' }}</el-descriptions-item>
         <el-descriptions-item label="扫描">{{ runResult.scanned }}</el-descriptions-item>
         <el-descriptions-item label="处理">{{ runResult.changed }}</el-descriptions-item>
         <el-descriptions-item label="跳过">{{ runResult.skipped }}</el-descriptions-item>
         <el-descriptions-item label="封顶/无变化" :span="2">{{ runResult.capped }}</el-descriptions-item>
+        <el-descriptions-item label="本次规则" :span="2">
+          <span v-if="runResult.rewardDays != null">
+            满 {{ runResult.rewardDays }} 天 · 互动 ≥ {{ runResult.minInteractions }} 分 · 每作品 +{{ runResult.bonus }} ·
+            每月上限 {{ runResult.monthlyCap }}
+          </span>
+          <span v-else>—</span>
+        </el-descriptions-item>
+        <el-descriptions-item v-if="runResult.formula" label="互动口径" :span="2">{{ runResult.formula }}</el-descriptions-item>
       </el-descriptions>
       <div v-if="(runResult?.details || []).length" class="details">
         <div v-for="(d, i) in runResult.details" :key="i" class="detail-line">{{ d }}</div>
@@ -442,6 +454,12 @@ onMounted(() => {
 .head-actions {
   display: flex;
   gap: 8px;
+}
+
+.sub.tip {
+  margin-top: 4px;
+  color: #909399;
+  font-size: 12px;
 }
 
 .delta-plus {

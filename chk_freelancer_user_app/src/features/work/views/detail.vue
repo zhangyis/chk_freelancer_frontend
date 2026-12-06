@@ -67,6 +67,9 @@
           <img v-if="data.authorAvatar" :src="data.authorAvatar" alt="" class="d-avatar" />
           <van-icon v-else name="user-o" class="d-avatar ph" />
           <span class="d-name">{{ data.authorName }}</span>
+          <span v-if="data.authorLevelText" class="d-level" :class="'lv-' + (data.authorLevel || '').toLowerCase()">
+            {{ data.authorLevelText }}
+          </span>
         </div>
 
         <div v-if="data.status === 'REJECTED' && data.auditRemark" class="d-reject">
@@ -366,6 +369,31 @@ onMounted(load)
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* O2：作者等级徽章（与广场同口径） */
+  .d-level {
+    flex-shrink: 0;
+    font-size: 10px;
+    line-height: 1;
+    padding: 2px 5px;
+    border-radius: 4px;
+    border: 0.5px solid currentColor;
+
+    &.lv-gold {
+      color: #b8860b;
+      background: rgba(255, 215, 0, 0.14);
+    }
+
+    &.lv-silver {
+      color: #6b7a8f;
+      background: rgba(160, 174, 192, 0.16);
+    }
+
+    &.lv-bronze {
+      color: #a9713f;
+      background: rgba(205, 133, 63, 0.12);
+    }
   }
 }
 
