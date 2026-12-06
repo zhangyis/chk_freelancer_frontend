@@ -13,7 +13,7 @@ export const menuRoutes = [
     meta: { title: '审核中心', icon: 'Stamp' },
     children: [
       { path: '/audit/subject', meta: { title: '主体认证', icon: 'OfficeBuilding' }, component: () => import('@/features/enterprise/views/list.vue') },
-      { path: '/audit/work', meta: { title: '作品审核', icon: 'Picture' }, component: () => import('@/features/error/views/Placeholder.vue') },
+      { path: '/audit/work', meta: { title: '作品审核', icon: 'Picture' }, component: () => import('@/features/work/views/list.vue') },
       { path: '/audit/demand', meta: { title: '需求审核', icon: 'Document' }, component: () => import('@/features/demand/views/list.vue') },
       { path: '/audit/ip', meta: { title: 'IP 授权核验', icon: 'Key' }, component: () => import('@/features/error/views/Placeholder.vue') },
       { path: '/audit/report', meta: { title: '举报处理', icon: 'Warning' }, component: () => import('@/features/report/views/list.vue') }
@@ -59,6 +59,12 @@ export const menuRoutes = [
  * 详情页等不在侧边菜单展示的路由（挂到登录后布局下，但不进 Sidebar 菜单）。
  */
 export const extraRoutes = [
+  {
+    // U3b 指令里给的作品审核路径；菜单入口是「审核中心 → 作品审核（/audit/work）」，此处为同页别名，避免出现两个同名菜单
+    path: '/system/work-audit',
+    meta: { title: '作品审核' },
+    component: () => import('@/features/work/views/list.vue')
+  },
   {
     path: '/audit/subject/detail/:id',
     meta: { title: '主体审核详情' },

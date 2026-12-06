@@ -12,6 +12,15 @@ export default defineConfig({
     port: 5174,
     open: true,
     proxy: {
+      // 作品素材由 C 端 9903 提供（/api/user/open/work-file/...），后台审核页需同源预览，
+      // 开发期按前缀分流到 9903；生产由网关按 /api/user/** 路由到 user 服务，口径一致。
+      '/api/user': {
+        target: 'http://127.0.0.1:9903',
+        changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('proxyReq', (proxyReq) => proxyReq.removeHeader('origin'))
+        }
+      },
       // 管理后台服务，接口前缀 /api/admin
       '/api': {
         target: 'http://127.0.0.1:9902',
