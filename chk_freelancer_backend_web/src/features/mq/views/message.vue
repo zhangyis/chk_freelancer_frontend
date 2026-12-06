@@ -45,6 +45,7 @@
         </el-form-item>
       </el-form>
 
+      <div class="table-wrap">
       <el-table v-loading="loading" :data="rows" border stripe>
         <el-table-column prop="messageId" label="消息ID" min-width="240" class-name="mono" show-overflow-tooltip />
         <el-table-column prop="bizType" label="业务" width="100" />
@@ -71,6 +72,7 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
 
       <div class="pager">
         <el-pagination
@@ -197,6 +199,15 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.page {
+  min-width: 0;
+  max-width: 100%;
+}
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
 .page-header {
   display: flex;
   align-items: flex-start;

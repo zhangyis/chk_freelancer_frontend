@@ -55,6 +55,7 @@
         </el-form-item>
       </el-form>
 
+      <div class="table-wrap">
       <el-table v-loading="loading" :data="rows" border stripe>
         <el-table-column prop="serviceName" label="服务" width="190" class-name="mono" />
         <el-table-column label="交换机" min-width="180">
@@ -89,6 +90,7 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
     </div>
 
     <el-dialog v-model="dialog" :title="editing ? '编辑 MQ 配置' : '新增 MQ 配置'" width="640px">
@@ -300,8 +302,18 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.page {
+  min-width: 0;
+  max-width: 100%;
+}
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
 .page-header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   align-items: flex-start;
   justify-content: space-between;
   margin-bottom: 16px;
@@ -317,6 +329,9 @@ onMounted(async () => {
 }
 .filter {
   margin: 4px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 .declare-card {
   margin-bottom: 12px;
