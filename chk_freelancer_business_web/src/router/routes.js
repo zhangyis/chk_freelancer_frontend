@@ -117,6 +117,13 @@ export const hiddenRoutes = [
     name: 'AcceptPanel',
     meta: { title: '逐镜验收' },
     component: () => import('@/features/accept/views/index.vue')
+  },
+  {
+    // O7：消息中心（顶栏铃铛进入，不进菜单）
+    path: '/notification',
+    name: 'Notification',
+    meta: { title: '消息中心' },
+    component: () => import('@/features/notification/views/index.vue')
   }
 ]
 

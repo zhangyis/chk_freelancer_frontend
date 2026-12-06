@@ -8,6 +8,17 @@
 
     <van-tabs v-model:active="tab" sticky>
       <van-tab title="通知">
+        <div class="filters">
+          <span
+            v-for="c in categories"
+            :key="c.value"
+            class="chip"
+            :class="{ active: category === c.value }"
+            @click="changeCategory(c.value)"
+          >
+            {{ c.label }}
+          </span>
+        </div>
         <van-pull-refresh v-model="noticeRefreshing" @refresh="reloadNotice">
           <div v-if="noticeError" class="empty-wrap">
             <van-empty image="error" description="通知加载失败">
@@ -95,6 +106,27 @@ const tab = ref(Number(route.query.tab) === 1 ? 1 : 0)
  */
 const APPEAL_NOTICE_TYPES = ['APPEAL_SUBMITTED', 'APPEAL_APPROVED', 'APPEAL_REJECTED']
 
+/**
+ * O7：通知分类筛选条（与后端 NotificationTypeEnum.Category 一一对应）
+ * 全部 = 不传 category；订单类点进去直达该订单详情
+ */
+const categories = [
+  { value: '', label: '全部' },
+  { value: 'ORDER', label: '订单' },
+  { value: 'INTERACTION', label: '互动' },
+  { value: 'CONTENT', label: '内容' },
+  { value: 'CREDIT', label: '信誉' },
+  { value: 'REPORT', label: '举报' },
+  { value: 'APPEAL', label: '申诉' }
+]
+const category = ref('')
+
+function changeCategory(value) {
+  if (category.value === value) return
+  category.value = value
+  reloadNotice()
+}
+
 /* -------------------- 通知 -------------------- */
 const notices = ref([])
 const noticeLoading = ref(false)
@@ -106,7 +138,11 @@ const noticePage = ref(1)
 async function loadNotice() {
   noticeLoading.value = true
   try {
-    const res = await getNotificationPage({ pageNum: noticePage.value, pageSize: 10 })
+    const res = await getNotificationPage({
+      pageNum: noticePage.value,
+      pageSize: 10,
+      category: category.value || undefined
+    })
     notices.value = noticePage.value === 1 ? res.list || [] : notices.value.concat(res.list || [])
     noticeFinished.value = notices.value.length >= (res.total || 0)
     noticePage.value += 1
@@ -147,6 +183,16 @@ async function openNotice(item) {
   // 原举报人收到「处置已撤销」，回到我的举报看结果
   if (item.type === 'REPORT_REVOKED') {
     router.push({ path: '/notifications', query: { tab: 1 } })
+    return
+  }
+  // O7：订单类通知（报价/给单/验收/结算/截止提醒）直达该订单详情
+  if (item.refType === 'ORDER' && item.refId && item.category === 'ORDER') {
+    router.push({ path: '/orders', query: { orderId: String(item.refId) } })
+    return
+  }
+  // 报价类通知没有订单号，回派单大厅继续找需求
+  if (item.refType === 'APPLY') {
+    router.push('/hall')
   }
 }
 
@@ -220,6 +266,31 @@ function back() {
 
 .empty-wrap {
   padding-top: 40px;
+}
+
+/* O7：分类筛选条（横向滚动，窄屏不换行） */
+.filters {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px 0;
+  overflow-x: auto;
+  white-space: nowrap;
+
+  .chip {
+    flex: 0 0 auto;
+    padding: 5px 12px;
+    font-size: 12px;
+    color: #646566;
+    background: #fff;
+    border-radius: 14px;
+    border: 1px solid #ebedf0;
+
+    &.active {
+      color: #fff;
+      background: linear-gradient(135deg, #7a6bff, #5b4be8);
+      border-color: transparent;
+    }
+  }
 }
 
 .item {

@@ -18,6 +18,13 @@
     <div class="right">
       <el-text class="ent" truncated>{{ userStore.enterpriseName || '—' }}</el-text>
 
+      <!-- O7：消息铃铛，未读数与消息中心同源（30 秒刷新） -->
+      <div class="bell" title="消息中心" @click="router.push('/notification')">
+        <el-badge :value="unread" :hidden="!unread" :max="99">
+          <el-icon :size="18"><Bell /></el-icon>
+        </el-badge>
+      </div>
+
       <el-dropdown trigger="click" @command="onCommand">
         <div class="user">
           <el-avatar :size="26" class="avatar">{{ avatarText }}</el-avatar>
@@ -37,16 +44,39 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { useUserStore } from '@/store/user'
+import { getUnreadCount } from '@/features/notification/api'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
 const avatarText = computed(() => (userStore.userInfo?.name || '?').slice(0, 1))
+
+/* O7：铃铛未读数，进入页面即拉一次，之后 30 秒轮询（与消息中心页口径一致） */
+const unread = ref(0)
+let timer = null
+
+async function loadUnread() {
+  try {
+    const res = await getUnreadCount()
+    unread.value = res?.unreadCount || 0
+  } catch (e) {
+    unread.value = 0
+  }
+}
+
+onMounted(() => {
+  loadUnread()
+  timer = setInterval(loadUnread, 30000)
+})
+
+onUnmounted(() => {
+  if (timer) clearInterval(timer)
+})
 
 async function onCommand(cmd) {
   if (cmd === 'enterprise') {
@@ -85,6 +115,17 @@ async function onCommand(cmd) {
   display: flex;
   align-items: center;
   gap: 16px;
+
+  .bell {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    color: #4b5563;
+
+    &:hover {
+      color: #5b4be8;
+    }
+  }
 
   .ent {
     max-width: 260px;

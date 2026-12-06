@@ -52,6 +52,7 @@ export const menuRoutes = [
       { path: '/ops/rank', meta: { title: '榜单与活动', icon: 'Trophy' }, component: () => import('@/features/error/views/Placeholder.vue') },
       { path: '/system/config', meta: { title: '系统配置', icon: 'Setting' }, component: () => import('@/features/cfg/views/config.vue') },
       { path: '/system/dict', meta: { title: '数据字典', icon: 'Collection' }, component: () => import('@/features/cfg/views/dict.vue') },
+      { path: '/system/notify', meta: { title: '通知模板', icon: 'Bell' }, component: () => import('@/features/cfg/views/notify.vue') },
       { path: '/system/mq', meta: { title: 'MQ 配置', icon: 'Connection' }, component: () => import('@/features/mq/views/config.vue') },
       { path: '/system/mq-message', meta: { title: '消息记录', icon: 'Message' }, component: () => import('@/features/mq/views/message.vue') },
       { path: '/system/role', meta: { title: '角色与权限', icon: 'Lock' }, component: () => import('@/features/error/views/Placeholder.vue') },

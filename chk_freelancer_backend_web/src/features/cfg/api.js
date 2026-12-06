@@ -16,3 +16,7 @@ export const dictOptions = (type) => request.post('/api/backend/cfg/dict/options
 export const createDict = (data) => request.post('/api/backend/cfg/dict/create', data)
 export const updateDict = (data) => request.post('/api/backend/cfg/dict/update', data)
 export const deleteDict = (data) => request.post('/api/backend/cfg/dict/delete', data)
+
+/** O7：通知模板与开关（文案落库 cfg_notify_template，保存后服务端缓存立即刷新） */
+export const notifyTemplateList = () => request.post('/api/backend/cfg/notify/list')
+export const notifyTemplateUpdate = (data) => request.post('/api/backend/cfg/notify/update', data)
