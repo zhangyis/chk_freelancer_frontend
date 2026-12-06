@@ -37,6 +37,7 @@
         <van-dropdown-menu>
           <van-dropdown-item v-model="filter.deliverType" :options="typeOptions" @change="reload" />
           <van-dropdown-item v-model="filter.theme" :options="themeOptions" @change="reload" />
+          <van-dropdown-item v-model="filter.sort" :options="sortOptions" @change="reload" />
         </van-dropdown-menu>
       </div>
 
@@ -66,22 +67,45 @@
         <div v-for="d in list" :key="d.id" class="card demand-card" @click="openDetail(d)">
           <div class="dc-head">
             <div class="dc-title">{{ d.title }}</div>
-            <span class="dc-status">{{ demandStatusText(d.status) }}</span>
+            <span class="dc-status">{{ d.status ? demandStatusText(d.status) : '招募中' }}</span>
           </div>
+
           <div class="dc-meta">
             <span class="tag">{{ deliverTypeText(d) }}</span>
             <span v-if="d.theme" class="tag">{{ d.theme }}</span>
             <span v-if="d.style" class="tag">{{ d.style }}</span>
           </div>
+
+          <!-- 决策信息：需求方认证 + IP 授权 -->
+          <div class="dc-trust">
+            <span v-if="d.enterpriseVerified" class="badge ok">
+              <van-icon name="passed" /> {{ enterpriseText(d) }}
+            </span>
+            <span v-else class="badge warn">需求方未认证</span>
+            <span v-if="d.ipAuthorized" class="badge ok">IP 已授权</span>
+          </div>
+
           <div class="dc-shots">
             <span class="shot-total">{{ d.shotTotal }} 镜</span>
             <span class="shot-seg">A {{ d.shotA }}</span>
             <span class="shot-seg">B {{ d.shotB }}</span>
             <span class="shot-seg">C {{ d.shotC }}</span>
           </div>
+
+          <div v-if="d.deliverSummary" class="dc-deliver">
+            <span class="dc-deliver-k">交付</span>
+            <span class="dc-deliver-v">{{ d.deliverSummary }}</span>
+          </div>
+
           <div class="dc-foot">
             <div class="budget">{{ money(d.budgetMin) }} – {{ money(d.budgetMax) }}</div>
-            <div class="dc-sub">交期 {{ d.deliveryDays }} 天 · {{ d.applyCount || 0 }} 人已投</div>
+            <div class="dc-sub">交期 {{ d.deliveryDays }} 天 · {{ d.competitorCount || 0 }} 人竞争</div>
+          </div>
+
+          <div class="dc-deadline" :class="{ urgent: isUrgent(d) }">
+            <van-icon name="clock-o" />
+            <span class="dl-text">{{ countdownText(d) }}</span>
+            <span v-if="d.deadline" class="dl-time">截止 {{ datetime(d.deadline) }}</span>
           </div>
         </div>
 
@@ -97,12 +121,12 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { showToast } from 'vant'
 import DemandDetail from '@/features/demand/views/detail.vue'
 import ApplyForm from '@/features/apply/views/index.vue'
 import { getDemandPage, getDemandDetail, getDictList } from '@/features/demand/api'
-import { money, demandStatusText, deliverTypeText } from '@/shared/format'
+import { money, datetime, demandStatusText, deliverTypeText } from '@/shared/format'
 
 const loading = ref(false)
 const loadingMore = ref(false)
@@ -112,7 +136,7 @@ const pageNum = ref(1)
 const pageSize = 10
 const total = ref(0)
 
-const filter = reactive({ deliverType: '', theme: '' })
+const filter = reactive({ deliverType: '', theme: '', sort: 'latest' })
 
 const pages = computed(() => Math.ceil(total.value / pageSize))
 const sumApply = computed(() => list.value.reduce((s, d) => s + (d.applyCount || 0), 0))
@@ -126,6 +150,20 @@ const typeOptions = [
   { text: '配音', value: 'VOICE' },
   { text: '合成', value: 'VIDEO' }
 ]
+
+// 排序（O8）：后端白名单校验，非法值回落「最新」
+const sortOptions = [
+  { text: '最新发布', value: 'latest' },
+  { text: '预算从高到低', value: 'budgetDesc' },
+  { text: '预算从低到高', value: 'budgetAsc' },
+  { text: '交期最短', value: 'daysAsc' },
+  { text: '竞争最少', value: 'competitionAsc' }
+]
+
+// 倒计时：后端给的是「取数那一刻」的剩余秒数，页面按本地流逝时间递减，不用重新请求
+const nowTs = ref(Date.now())
+const fetchedAt = ref(Date.now())
+let tickTimer = null
 
 // 题材下拉来自字典表（SOP 3.12.3），运营改完即生效；兜底只保留「全部题材」
 const themeOptions = ref([{ text: '全部题材', value: '' }])
@@ -179,10 +217,40 @@ function onSubmitted() {
 }
 
 function buildParams() {
-  const p = { pageNum: pageNum.value, pageSize }
+  const p = { pageNum: pageNum.value, pageSize, sort: filter.sort || 'latest' }
   if (filter.deliverType) p.deliverType = filter.deliverType
   if (filter.theme) p.theme = filter.theme
   return p
+}
+
+/** 需求方认证文案：企业 / 个人主体 */
+function enterpriseText(d) {
+  return d.enterpriseType === 'PERSONAL' ? '个人认证' : '企业认证'
+}
+
+/** 剩余秒数：后端返回的是取数时刻的快照，按本地流逝时间递减 */
+function remainOf(d) {
+  if (d.remainSeconds === null || d.remainSeconds === undefined) return null
+  return d.remainSeconds - Math.floor((nowTs.value - fetchedAt.value) / 1000)
+}
+
+/** 倒计时文案 */
+function countdownText(d) {
+  const sec = remainOf(d)
+  if (sec === null) return '不限时'
+  if (sec <= 0) return '报价已截止'
+  const day = Math.floor(sec / 86400)
+  const hour = Math.floor((sec % 86400) / 3600)
+  const min = Math.floor((sec % 3600) / 60)
+  if (day > 0) return `剩 ${day} 天 ${hour} 小时`
+  if (hour > 0) return `剩 ${hour} 小时 ${min} 分`
+  return `剩 ${min} 分 ${sec % 60} 秒`
+}
+
+/** 24 小时内标红提醒 */
+function isUrgent(d) {
+  const sec = remainOf(d)
+  return sec !== null && sec > 0 && sec <= 86400
 }
 
 async function load() {
@@ -192,6 +260,9 @@ async function load() {
     const data = await getDemandPage(buildParams())
     list.value = data?.list || []
     total.value = data?.total || 0
+    // 倒计时基准时间对齐本次取数时刻
+    fetchedAt.value = Date.now()
+    nowTs.value = fetchedAt.value
   } catch (err) {
     error.value = true
   } finally {
@@ -223,6 +294,17 @@ async function loadMore() {
 onMounted(() => {
   loadThemeOptions()
   load()
+  // 每秒推进一次本地时钟，倒计时自动走秒；离开页面立即清掉
+  tickTimer = setInterval(() => {
+    nowTs.value = Date.now()
+  }, 1000)
+})
+
+onBeforeUnmount(() => {
+  if (tickTimer) {
+    clearInterval(tickTimer)
+    tickTimer = null
+  }
 })
 </script>
 
@@ -326,6 +408,54 @@ onMounted(() => {
     }
   }
 
+  .dc-trust {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      font-size: 10.5px;
+      border-radius: 3px;
+      padding: 2px 6px;
+      line-height: 1.5;
+
+      &.ok {
+        color: #0f9d58;
+        background: #eaf7ef;
+      }
+
+      &.warn {
+        color: #c8a15a;
+        background: #fdf6e6;
+      }
+    }
+  }
+
+  .dc-deliver {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    margin-top: 8px;
+    font-size: 11.5px;
+    line-height: 1.5;
+
+    .dc-deliver-k {
+      flex-shrink: 0;
+      color: #969799;
+    }
+
+    .dc-deliver-v {
+      color: #323233;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
   .dc-shots {
     display: flex;
     align-items: center;
@@ -361,6 +491,33 @@ onMounted(() => {
     .dc-sub {
       font-size: 11px;
       color: #969799;
+    }
+  }
+
+  .dc-deadline {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed #ebedf0;
+    font-size: 11px;
+    color: #969799;
+
+    .dl-text {
+      color: #5b4be8;
+      font-weight: 500;
+    }
+
+    .dl-time {
+      margin-left: auto;
+      color: #c8c9cc;
+    }
+
+    &.urgent {
+      .dl-text {
+        color: #ee0a24;
+      }
     }
   }
 }
