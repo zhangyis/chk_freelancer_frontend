@@ -3,53 +3,120 @@
     <div class="page-header">
       <div>
         <div class="title">{{ editing ? '编辑需求' : '发布需求' }}</div>
-        <div class="sub">{{ editing ? '修改后保存，正在招募的需求会立即更新' : '需求单做得越结构化，后面的验收争议越少' }}</div>
+        <div class="sub">
+          {{ editing ? '修改后保存，正在招募的需求会立即更新' : '分 4 步填完，镜头配比一改就出参考预算' }}
+        </div>
       </div>
       <el-button text @click="$router.push('/demand/list')">返回列表</el-button>
     </div>
 
+    <el-alert v-if="draftRestoredAt && !editing" type="success" :closable="false" show-icon class="draft-bar">
+      <template #title>
+        <span>已恢复 {{ draftRestoredAt }} 保存的本地草稿</span>
+        <el-button text type="primary" size="small" @click="resetAll">清空重填</el-button>
+      </template>
+    </el-alert>
+
     <el-steps :active="step" align-center finish-status="success" class="steps">
-      <el-step title="项目基础" />
-      <el-step title="规格与量" />
-      <el-step title="一致性基准" />
-      <el-step title="交付与商务" />
+      <el-step v-for="(t, i) in STEP_TITLES" :key="t" :title="t" :status="stepError === i ? 'error' : undefined" />
     </el-steps>
 
-    <el-form ref="formRef" :model="form" label-width="110px" class="page-card form-body">
-      <!-- ========== 第一步 ========== -->
-      <div v-show="step === 0">
+    <el-form
+      ref="formRef"
+      :model="form"
+      :rules="rules"
+      :label-width="narrow ? undefined : '118px'"
+      :label-position="narrow ? 'top' : 'right'"
+      class="page-card form-body"
+    >
+      <!-- ==================== ① 基础信息 ==================== -->
+      <div v-show="step === 0" class="step-body">
         <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="剧名 / 项目名" prop="title" :rules="req('请填写剧名')">
-              <el-input v-model="form.title" placeholder="例如：重生之我在末世当大佬" maxlength="60" />
+          <el-col :xs="24" :sm="12">
+            <el-form-item prop="title">
+              <template #label>
+                <FieldLabel text="剧名/项目名" tip="接单方在大厅看到的第一行信息，写清题材与卖点，别只写「测试」" />
+              </template>
+              <el-input v-model="form.title" placeholder="例如：重生之我在末世当大佬" maxlength="60" show-word-limit />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
-            <el-form-item label="本次环节" prop="deliverType" :rules="req('请选择环节')">
-              <el-select v-model="form.deliverType" placeholder="选择环节" style="width: 100%" @change="onTypeChange">
+          <el-col :xs="24" :sm="12">
+            <el-form-item prop="deliverType">
+              <template #label>
+                <FieldLabel text="交付类型" tip="本次要外包的环节。类型决定可选的验收粒度，也决定大厅里谁能看到这条需求" />
+              </template>
+              <el-select v-model="form.deliverType" placeholder="选择交付类型" style="width: 100%" @change="onTypeChange">
                 <el-option v-for="o in options.deliverTypes" :key="o.code" :label="o.name" :value="o.code" />
               </el-select>
             </el-form-item>
           </el-col>
         </el-row>
 
-        <el-form-item label="题材">
-          <el-radio-group v-model="form.themeGroup" class="mb8">
-            <el-radio-button value="男频">男频</el-radio-button>
-            <el-radio-button value="女频">女频</el-radio-button>
-          </el-radio-group>
-          <el-select v-model="form.theme" placeholder="选择题材" style="width: 200px; margin-left: 8px">
-            <el-option v-for="t in options.themes" :key="t.code" :label="t.name" :value="t.code" />
-          </el-select>
-        </el-form-item>
+        <el-row :gutter="16">
+          <el-col :xs="24" :sm="12">
+            <el-form-item>
+              <template #label>
+                <FieldLabel text="题材" tip="先选男频/女频，再选题材。题材来自后台字典，运营新增即生效" />
+              </template>
+              <div class="inline-group">
+                <el-radio-group v-model="form.themeGroup">
+                  <el-radio-button value="男频">男频</el-radio-button>
+                  <el-radio-button value="女频">女频</el-radio-button>
+                </el-radio-group>
+                <el-select v-model="form.theme" placeholder="选择题材" class="grow">
+                  <el-option v-for="t in options.themes" :key="t.code" :label="t.name" :value="t.code" />
+                </el-select>
+              </div>
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="12">
+            <el-form-item>
+              <template #label>
+                <FieldLabel text="画风" tip="画风不一致是验收争议第一大来源，后续一致性基准要按这个画风给参考图" />
+              </template>
+              <el-select v-model="form.style" placeholder="选择画风" style="width: 100%">
+                <el-option v-for="s in options.styles" :key="s.code" :label="s.name" :value="s.code" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
 
-        <el-form-item label="目标平台">
-          <el-select v-model="form.targetPlatform" placeholder="选择平台" style="width: 240px">
-            <el-option v-for="p in options.platforms" :key="p.code" :label="p.name" :value="p.code" />
-          </el-select>
-        </el-form-item>
+        <el-row :gutter="16">
+          <el-col :xs="24" :sm="12">
+            <el-form-item>
+              <template #label>
+                <FieldLabel text="目标平台" tip="决定画幅与时长上限的投放口径，例如竖屏短剧平台 9:16、单集 60-120 秒" />
+              </template>
+              <el-select v-model="form.targetPlatform" placeholder="选择平台" style="width: 100%">
+                <el-option v-for="p in options.platforms" :key="p.code" :label="p.name" :value="p.code" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="12">
+            <el-form-item>
+              <template #label>
+                <FieldLabel text="画幅/分辨率" tip="竖屏短剧一般 9:16 + 1080P；4K 会显著抬高制作成本" />
+              </template>
+              <div class="inline-group">
+                <el-select v-model="form.aspectRatio" class="grow">
+                  <el-option label="9:16 竖屏" value="9:16" />
+                  <el-option label="16:9 横屏" value="16:9" />
+                  <el-option label="1:1 方形" value="1:1" />
+                </el-select>
+                <el-select v-model="form.resolution" class="grow">
+                  <el-option label="1080P" value="1080P" />
+                  <el-option label="720P" value="720P" />
+                  <el-option label="4K" value="4K" />
+                </el-select>
+              </div>
+            </el-form-item>
+          </el-col>
+        </el-row>
 
-        <el-form-item label="项目背景">
+        <el-form-item>
+          <template #label>
+            <FieldLabel text="项目背景" tip="一句话讲清这是什么剧、给谁看、前三集要抓什么，能显著提高投递质量" />
+          </template>
           <el-input
             v-model="form.background"
             type="textarea"
@@ -60,139 +127,139 @@
           />
         </el-form-item>
 
-        <el-form-item label="参考剧集">
+        <el-form-item>
+          <template #label>
+            <FieldLabel text="参考剧集" tip="填了即视为改编类需求，下一步必须上传 IP 授权证明，否则发布会被拦截" />
+          </template>
           <el-input v-model="form.referenceDrama" placeholder="参考的同类作品，用于对齐预期" />
-          <div class="hint">填写参考剧集会视为改编类需求，第四步必须上传 IP 授权证明</div>
+          <div class="hint">填写参考剧集会视为改编类需求，第 2 步必须提供 IP 授权</div>
         </el-form-item>
       </div>
 
-      <!-- ========== 第二步 ========== -->
-      <div v-show="step === 1">
+      <!-- ==================== ② 创作要求 ==================== -->
+      <div v-show="step === 1" class="step-body">
         <el-row :gutter="16">
-          <el-col :span="8">
-            <el-form-item label="画风">
-              <el-select v-model="form.style" placeholder="选择画风" style="width: 100%">
-                <el-option v-for="s in options.styles" :key="s.code" :label="s.name" :value="s.code" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="画幅">
-              <el-select v-model="form.aspectRatio" style="width: 100%">
-                <el-option label="9:16 竖屏" value="9:16" />
-                <el-option label="16:9 横屏" value="16:9" />
-                <el-option label="1:1 方形" value="1:1" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="分辨率">
-              <el-select v-model="form.resolution" style="width: 100%">
-                <el-option label="1080P" value="1080P" />
-                <el-option label="720P" value="720P" />
-                <el-option label="4K" value="4K" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
-
-        <el-row :gutter="16">
-          <el-col :span="8">
-            <el-form-item label="集数">
+          <el-col :xs="24" :sm="8">
+            <el-form-item>
+              <template #label>
+                <FieldLabel text="集数" tip="总集数决定排产周期；改集数不会自动改镜头配比" />
+              </template>
               <el-input-number v-model="form.episodeCount" :min="1" :max="200" style="width: 100%" />
             </el-form-item>
           </el-col>
-          <el-col :span="8">
-            <el-form-item label="单集时长(秒)">
+          <el-col :xs="24" :sm="8">
+            <el-form-item>
+              <template #label>
+                <FieldLabel text="单集时长(秒)" tip="按投放平台要求填；时长 × 集数 = 成片总时长" />
+              </template>
               <el-input-number v-model="form.episodeDuration" :min="15" :max="600" :step="15" style="width: 100%" />
             </el-form-item>
           </el-col>
-          <el-col :span="8">
-            <el-form-item label="角色数">
+          <el-col :xs="24" :sm="8">
+            <el-form-item>
+              <template #label>
+                <FieldLabel text="角色数" tip="主要角色数量，影响一致性基准要准备多少套设定稿" />
+              </template>
               <el-input-number v-model="form.characterCount" :min="0" :max="200" style="width: 100%" />
             </el-form-item>
           </el-col>
         </el-row>
 
-        <el-divider content-position="left">镜头配比</el-divider>
+        <el-divider content-position="left">
+          <FieldLabel
+            text="A/B/C 镜头配比"
+            tip="按镜头难度分三档：A 关键情绪/特写、B 常规叙事、C 过场空镜。配比直接决定参考预算，改完即时重算"
+          />
+        </el-divider>
 
         <el-row :gutter="12">
-          <el-col :span="8">
+          <el-col v-for="lv in SHOT_LEVELS" :key="lv.key" :xs="24" :sm="8">
             <div class="level-box">
-              <div class="lv-head"><b>A 级</b><span>关键情绪 / 特写</span></div>
-              <el-input-number v-model="form.shotA" :min="0" :max="9999" controls-position="right" style="width: 100%" @change="recalc" />
-              <div class="lv-price">参考 ¥80 / 镜</div>
-            </div>
-          </el-col>
-          <el-col :span="8">
-            <div class="level-box">
-              <div class="lv-head"><b>B 级</b><span>常规叙事</span></div>
-              <el-input-number v-model="form.shotB" :min="0" :max="9999" controls-position="right" style="width: 100%" @change="recalc" />
-              <div class="lv-price">参考 ¥45 / 镜</div>
-            </div>
-          </el-col>
-          <el-col :span="8">
-            <div class="level-box">
-              <div class="lv-head"><b>C 级</b><span>过场 / 空镜</span></div>
-              <el-input-number v-model="form.shotC" :min="0" :max="9999" controls-position="right" style="width: 100%" @change="recalc" />
-              <div class="lv-price">参考 ¥22 / 镜</div>
+              <div class="lv-head">
+                <b>{{ lv.label }}</b>
+                <span>{{ lv.desc }}</span>
+              </div>
+              <el-input-number
+                v-model="form[lv.key]"
+                :min="0"
+                :max="9999"
+                controls-position="right"
+                style="width: 100%"
+                @change="onShotChange"
+              />
+              <div class="lv-price">
+                <template v-if="hasPrices">
+                  参考 {{ money(est[lv.priceKey]) }} / 镜 · 小计 {{ money(lvSubtotal(lv.priceKey, lv.key)) }}
+                </template>
+                <template v-else>参考单价由平台配置，试算后显示小计</template>
+              </div>
             </div>
           </el-col>
         </el-row>
 
-        <el-row :gutter="16" class="mt12">
-          <el-col :span="8">
-            <el-form-item label="预算下限">
-              <el-input-number v-model="form.budgetMin" :min="0" :step="500" style="width: 100%" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="预算上限">
-              <el-input-number v-model="form.budgetMax" :min="0" :step="500" style="width: 100%" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="期望交期(天)">
-              <el-input-number v-model="form.deliveryDays" :min="1" :max="365" style="width: 100%" @change="recalc" />
-            </el-form-item>
-          </el-col>
-        </el-row>
-
-        <el-alert
-          v-if="estimateData.tip"
-          :type="estimateData.daysReachable === false ? 'warning' : 'info'"
-          :closable="false"
-          show-icon
-          class="mt8"
-        >
-          <template #title>
-            <span v-if="estimateData.shotTotal">
-              共 <b>{{ estimateData.shotTotal }}</b> 镜，参考总价 <b>{{ money(estimateData.refAmount) }}</b>，
-              预计分 <b>{{ estimateData.unitCount }}</b> 个交付单元。
+        <el-form-item prop="shotA" class="mt12">
+          <template #label>
+            <FieldLabel text="镜头合计" tip="A+B+C 必须大于 0；总镜数是试算与验收单元的唯一基数" />
+          </template>
+          <div class="shot-sum">
+            共 <b>{{ shotTotal }}</b> 镜
+            <span v-if="hasPrices" class="muted">
+              （A {{ form.shotA }} / B {{ form.shotB }} / C {{ form.shotC }}，参考价小计 {{ money(est.refAmount) }}）
             </span>
-            {{ estimateData.tip }}
-          </template>
-        </el-alert>
-      </div>
+          </div>
+        </el-form-item>
 
-      <!-- ========== 第三步 ========== -->
-      <div v-show="step === 2">
-        <el-alert type="info" :closable="false" show-icon class="mb12">
-          <template #title>
-            一致性基准是验收判责的唯一客观依据。没有基准，「画风不对」就会变成主观吵架，平台无法裁决。
+        <el-form-item prop="acceptGranularity">
+          <template #label>
+            <FieldLabel
+              text="验收粒度"
+              tip="多久结算一次。区间=每 N 镜一结（可多段并行）；按集=每集一结；全部=整片一结（接单方压力最大）"
+            />
           </template>
-        </el-alert>
+          <el-radio-group v-model="form.acceptGranularity">
+            <el-radio v-for="g in granularityOptions" :key="g.code" :value="g.code" :label="g.code">
+              {{ g.name }}
+            </el-radio>
+          </el-radio-group>
+          <div class="hint">{{ granularityHint }}</div>
+        </el-form-item>
 
-        <el-form-item label="基准文件">
+        <el-row :gutter="16">
+          <el-col v-if="form.acceptGranularity === 'RANGE'" :xs="24" :sm="8">
+            <el-form-item>
+              <template #label>
+                <FieldLabel text="区间大小(镜)" tip="每多少镜为一个验收单元，20-60 镜最常见" />
+              </template>
+              <el-input-number v-model="form.rangeSize" :min="10" :max="100" :step="10" style="width: 100%" @change="recalc" />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="8">
+            <el-form-item>
+              <template #label>
+                <FieldLabel text="免费返工次数" tip="用尽后需求方只能选「付费返工」或「接受交付」，建议 2 次" />
+              </template>
+              <el-input-number v-model="form.reworkLimit" :min="1" :max="3" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-divider content-position="left">
+          <FieldLabel
+            text="一致性基准"
+            tip="验收判责的唯一客观依据。没有基准，「画风不对」会变成主观吵架，平台无法裁决"
+          />
+        </el-divider>
+
+        <el-form-item label-width="0">
           <div class="baseline-list">
             <div v-for="(b, i) in form.baselines" :key="i" class="baseline-item">
-              <el-select v-model="b.fileType" style="width: 120px">
+              <el-select v-model="b.fileType" class="bl-type">
                 <el-option label="角色设定" value="CHARACTER" />
                 <el-option label="画风参考" value="STYLE" />
                 <el-option label="素材包" value="MATERIAL" />
               </el-select>
-              <el-input v-model="b.name" placeholder="名称（如：主角三视图）" style="width: 180px" />
-              <el-input v-model="b.fileUrl" placeholder="文件地址（正式环境走 OSS 上传后回填）" />
+              <el-input v-model="b.name" placeholder="名称（如：主角三视图）" class="bl-name" />
+              <el-input v-model="b.fileUrl" placeholder="文件地址（正式环境走 OSS 上传后回填）" class="grow" />
               <el-button text type="danger" @click="form.baselines.splice(i, 1)">删除</el-button>
             </div>
             <div class="baseline-actions">
@@ -200,94 +267,209 @@
               <el-button :icon="Plus" size="small" @click="addBaseline('STYLE')">加画风参考</el-button>
               <el-button text size="small" @click="fillDemoBaseline">填入演示数据</el-button>
             </div>
-            <div class="hint">
-              发布时至少要有 1 个「角色设定」或「画风参考」，否则不允许发布。
-            </div>
-          </div>
-        </el-form-item>
-
-        <el-form-item label="色调要求">
-          <el-input v-model="form.toneRequirement" placeholder="例如：整体偏冷灰，关键情绪镜头可用血色高光" />
-        </el-form-item>
-
-        <el-form-item label="禁用元素">
-          <el-input v-model="form.forbiddenElements" placeholder="例如：不得出现真实品牌 logo、现实政治元素" />
-        </el-form-item>
-      </div>
-
-      <!-- ========== 第四步 ========== -->
-      <div v-show="step === 3">
-        <el-form-item label="验收粒度" prop="acceptGranularity" :rules="req('请选择验收粒度')">
-          <el-radio-group v-model="form.acceptGranularity">
-            <el-radio v-for="g in granularityOptions" :key="g.code" :value="g.code" :label="g.code">
-              {{ g.name }}
-            </el-radio>
-          </el-radio-group>
-          <div class="hint">
-            {{ granularityHint }}
+            <div class="hint">发布时至少要有一条「角色设定」或「画风参考」且填了文件地址，否则不允许发布。</div>
           </div>
         </el-form-item>
 
         <el-row :gutter="16">
-          <el-col :span="8" v-if="form.acceptGranularity === 'RANGE'">
-            <el-form-item label="区间大小(镜)">
-              <el-input-number v-model="form.rangeSize" :min="10" :max="100" :step="10" style="width: 100%" />
+          <el-col :xs="24" :sm="12">
+            <el-form-item>
+              <template #label>
+                <FieldLabel text="色调要求" tip="例如整体冷灰、关键情绪镜头血色高光；写清可减少返工" />
+              </template>
+              <el-input v-model="form.toneRequirement" placeholder="例如：整体偏冷灰，关键情绪镜头可用血色高光" />
             </el-form-item>
           </el-col>
-          <el-col :span="8">
-            <el-form-item label="免费返工次数">
-              <el-input-number v-model="form.reworkLimit" :min="1" :max="3" style="width: 100%" />
+          <el-col :xs="24" :sm="12">
+            <el-form-item>
+              <template #label>
+                <FieldLabel text="禁用元素" tip="平台合规红线，接单方违反可直接判不合格" />
+              </template>
+              <el-input v-model="form.forbiddenElements" placeholder="例如：不得出现真实品牌 logo、现实政治元素" />
             </el-form-item>
-            <div class="hint" style="margin-top: -14px">
-              用尽后需求方只能选「付费返工」或「接受交付」
-            </div>
           </el-col>
         </el-row>
 
+        <el-form-item>
+          <template #label>
+            <FieldLabel text="IP 授权" tip="改编类需求（填了参考剧集）必须提供授权证明，这是平台最大的连带责任来源" />
+          </template>
+          <div class="inline-group">
+            <el-switch v-model="form.ipAuthorized" :active-value="1" :inactive-value="0" active-text="已有授权" inactive-text="原创" />
+            <el-input v-if="form.ipAuthorized === 1" v-model="form.ipLicenseUrl" placeholder="授权证明文件地址" class="grow" />
+          </div>
+          <div v-if="form.referenceDrama" class="hint">已填写参考剧集，属于改编类需求，必须提供 IP 授权</div>
+        </el-form-item>
+      </div>
+
+      <!-- ==================== ③ 预算与交期 ==================== -->
+      <div v-show="step === 2" class="step-body">
+        <div class="est-card">
+          <div class="est-head">
+            <span class="est-title">实时试算</span>
+            <span class="est-sub">改第 2 步的镜头配比会即时重算，口径取自平台配置</span>
+          </div>
+
+          <div v-if="shotTotal > 0" class="est-body">
+            <div v-if="hasPrices" class="est-formula">
+              参考价 = A {{ form.shotA }}×{{ money(est.priceA) }} + B {{ form.shotB }}×{{ money(est.priceB) }}
+              + C {{ form.shotC }}×{{ money(est.priceC) }} =
+              <b>{{ money(est.refAmount) }}</b>
+            </div>
+            <div v-else class="est-formula">
+              共 {{ shotTotal }} 镜，参考价 <b>{{ money(est.refAmount) }}</b>
+            </div>
+
+            <el-row :gutter="12" class="est-grid">
+              <el-col :xs="24" :sm="8">
+                <div class="est-item">
+                  <div class="k">建议总价区间</div>
+                  <div class="v">{{ money(est.budgetMin) }} ~ {{ money(est.budgetMax) }}</div>
+                  <div class="s">参考价 × 上下浮动系数</div>
+                </div>
+              </el-col>
+              <el-col :xs="24" :sm="8">
+                <div class="est-item">
+                  <div class="k">建议交期</div>
+                  <div class="v">{{ est.minDays ? est.minDays + ' 天' : '-' }}</div>
+                  <div class="s">按平台参考产能反算的最短工期</div>
+                </div>
+              </el-col>
+              <el-col :xs="24" :sm="8">
+                <div class="est-item">
+                  <div class="k">交付单元</div>
+                  <div class="v">{{ est.unitCount ? est.unitCount + ' 个' : '-' }}</div>
+                  <div class="s">按当前验收粒度切分，分几次结算</div>
+                </div>
+              </el-col>
+            </el-row>
+          </div>
+          <el-empty v-else description="第 2 步填完镜头配比后，这里会显示参考预算与建议交期" :image-size="56" />
+        </div>
+
+        <el-divider content-position="left">预算区间</el-divider>
+
+        <el-row :gutter="16">
+          <el-col :xs="24" :sm="12">
+            <el-form-item prop="budgetMin">
+              <template #label>
+                <FieldLabel text="预算下限" tip="低于接单方预期会没人投递；建议直接采用上面的建议区间" />
+              </template>
+              <el-input-number v-model="form.budgetMin" :min="0" :step="500" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="12">
+            <el-form-item prop="budgetMax">
+              <template #label>
+                <FieldLabel text="预算上限" tip="接单方报价超过上限时平台会提示，但仍可投递" />
+              </template>
+              <el-input-number v-model="form.budgetMax" :min="0" :step="500" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <div class="budget-tools">
+          <el-button size="small" :disabled="!est.budgetMin" @click="applySuggestBudget">采用建议区间</el-button>
+          <el-tag v-if="budgetVsSuggest" :type="budgetVsSuggest.type" size="small" effect="light">
+            {{ budgetVsSuggest.text }}
+          </el-tag>
+          <span class="hint inline">试算只是平台口径参考，最终成交价以你与接单方协商为准</span>
+        </div>
+
+        <el-divider content-position="left">交期</el-divider>
+
+        <el-row :gutter="16">
+          <el-col :xs="24" :sm="12">
+            <el-form-item prop="deliveryDays">
+              <template #label>
+                <FieldLabel text="期望交期(天)" tip="从给单当天算起。短于建议交期大概率逾期，会直接影响验收判责" />
+              </template>
+              <el-input-number v-model="form.deliveryDays" :min="1" :max="365" style="width: 100%" @change="recalc" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-alert
+          v-if="est.tip"
+          :type="est.daysReachable === false ? 'warning' : 'info'"
+          :closable="false"
+          show-icon
+          class="mt8"
+        >
+          <template #title>{{ est.tip }}</template>
+        </el-alert>
+
         <el-divider content-position="left">交付要求</el-divider>
 
-        <el-form-item label="交付清单">
-          <el-input v-model="form.deliverList" type="textarea" :rows="2" placeholder="逐镜 PNG（含分层）+ 角色设定稿 + 每 10 镜一条 10 秒内预览片段" />
+        <el-form-item>
+          <template #label>
+            <FieldLabel text="交付清单" tip="逐条写清交付物，缺项可直接判不合格，避免「我以为包含」的争议" />
+          </template>
+          <el-input
+            v-model="form.deliverList"
+            type="textarea"
+            :rows="2"
+            placeholder="逐镜 PNG（含分层）+ 角色设定稿 + 每 10 镜一条 10 秒内预览片段"
+          />
         </el-form-item>
 
         <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="交付格式">
+          <el-col :xs="24" :sm="12">
+            <el-form-item>
+              <template #label>
+                <FieldLabel text="交付格式" tip="例如 PNG / PSD 分层；格式不符属于交付不合格" />
+              </template>
               <el-input v-model="form.fileFormat" placeholder="PNG / PSD 分层" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
-            <el-form-item label="授权范围">
+          <el-col :xs="24" :sm="12">
+            <el-form-item>
+              <template #label>
+                <FieldLabel text="授权范围" tip="写清用途与期限，例如第一季全渠道信息网络传播权" />
+              </template>
               <el-input v-model="form.authorizationScope" placeholder="第一季全渠道信息网络传播权" />
             </el-form-item>
           </el-col>
         </el-row>
 
-        <el-divider content-position="left">商务与合规</el-divider>
-
-        <el-form-item label="署名 / 保密">
+        <el-form-item>
+          <template #label>
+            <FieldLabel text="署名 / 保密" tip="保密项目不进入公开案例库；署名影响接单方作品集展示" />
+          </template>
           <el-checkbox v-model="form.signatureRequired" :true-value="1" :false-value="0">需要署名</el-checkbox>
-          <el-checkbox v-model="form.confidential" :true-value="1" :false-value="0" style="margin-left: 16px">
-            保密项目
-          </el-checkbox>
+          <el-checkbox v-model="form.confidential" :true-value="1" :false-value="0" class="ml16">保密项目</el-checkbox>
         </el-form-item>
 
-        <el-form-item label="IP 授权">
-          <el-switch v-model="form.ipAuthorized" :active-value="1" :inactive-value="0" active-text="已有授权" inactive-text="原创" />
-          <el-input
-            v-if="form.ipAuthorized === 1"
-            v-model="form.ipLicenseUrl"
-            placeholder="授权证明文件地址"
-            style="width: 320px; margin-left: 12px"
-          />
-          <div class="hint" v-if="form.referenceDrama">
-            已填写参考剧集，属于改编类需求，必须提供 IP 授权
-          </div>
+        <el-form-item>
+          <template #label>
+            <FieldLabel text="备案状态" tip="广电备案号等合规信息，填了会在需求详情页展示" />
+          </template>
+          <el-input v-model="form.filingStatus" placeholder="例如：已备案（备案号 xxxx）" />
         </el-form-item>
+      </div>
 
-        <el-form-item label="备案状态">
-          <el-input v-model="form.filingStatus" placeholder="例如：已备案（备案号 xxxx）" style="width: 320px" />
-        </el-form-item>
+      <!-- ==================== ④ 确认预览 ==================== -->
+      <div v-show="step === 3" class="step-body">
+        <el-alert type="info" :closable="false" show-icon class="mb12">
+          <template #title>下面是接单方将看到的全部内容，逐项核对后再发布。发布后配比与预算不可直接改。</template>
+        </el-alert>
+
+        <div v-for="g in previewGroups" :key="g.title" class="preview-group">
+          <div class="pv-title">{{ g.title }}</div>
+          <el-descriptions :column="narrow ? 1 : 2" border size="small">
+            <el-descriptions-item v-for="it in g.items" :key="it.label" :label="it.label">
+              <span :class="{ 'pv-empty': !it.value }">{{ it.value || '未填写' }}</span>
+            </el-descriptions-item>
+          </el-descriptions>
+        </div>
+
+        <div class="pv-check">
+          <el-tag :type="shotTotal > 0 ? 'success' : 'danger'" size="small" effect="light">
+            镜头合计 {{ shotTotal }} 镜
+          </el-tag>
+          <el-tag v-if="est.refAmount" type="info" size="small" effect="light">参考价 {{ money(est.refAmount) }}</el-tag>
+          <el-tag v-if="est.minDays" type="warning" size="small" effect="light">建议交期 {{ est.minDays }} 天</el-tag>
+        </div>
       </div>
 
       <!-- 操作区 -->
@@ -311,12 +493,13 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { getOptions, estimate, saveDemand, getDemandDetail } from '@/features/demand/api'
 import { money } from '@/utils/format'
+import FieldLabel from '@/features/demand/components/FieldLabel.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -324,54 +507,124 @@ const editId = ref(route.query.id || null)
 const editing = computed(() => !!editId.value)
 const formRef = ref()
 const step = ref(0)
+const stepError = ref(-1)
 const saving = ref(false)
+const narrow = ref(window.innerWidth < 768)
 const options = ref({ deliverTypes: [], themes: [], styles: [], platforms: [], acceptGranularities: [] })
-const estimateData = ref({})
+const est = ref({})
+const draftRestoredAt = ref('')
 let timer = null
+let draftTimer = null
 
-const form = reactive({
-  id: null,
-  title: '',
-  deliverType: 'IMAGE',
-  theme: '',
-  themeGroup: '男频',
-  targetPlatform: '',
-  background: '',
-  referenceDrama: '',
-  style: '',
-  aspectRatio: '9:16',
-  resolution: '1080P',
-  episodeCount: 20,
-  episodeDuration: 90,
-  shotA: 30,
-  shotB: 120,
-  shotC: 50,
-  characterCount: 6,
-  budgetMin: 7600,
-  budgetMax: 11200,
-  baselines: [],
-  toneRequirement: '',
-  forbiddenElements: '',
-  acceptGranularity: 'RANGE',
-  rangeSize: 50,
-  reworkLimit: 2,
-  deliveryDays: 17,
-  deliverList: '',
-  fileFormat: '',
-  authorizationScope: '',
-  signatureRequired: 0,
-  confidential: 0,
-  ipAuthorized: 0,
-  ipLicenseUrl: '',
-  filingStatus: ''
-})
+const STEP_TITLES = ['基础信息', '创作要求', '预算与交期', '确认预览']
 
-const req = (msg) => [{ required: true, message: msg, trigger: 'blur' }]
+/** 每步要跑的字段校验（用于「下一步」和提交前的错误定位） */
+const STEP_FIELDS = [
+  ['title', 'deliverType'],
+  ['shotA', 'shotB', 'shotC', 'acceptGranularity', 'reworkLimit'],
+  ['budgetMin', 'budgetMax', 'deliveryDays'],
+  []
+]
+
+const DRAFT_KEY = 'chk_fl_demand_draft_v1'
+
+/** 三档镜头：单价由后端试算接口回传，前端不写死 */
+const SHOT_LEVELS = [
+  { key: 'shotA', priceKey: 'priceA', label: 'A 级', desc: '关键情绪 / 特写' },
+  { key: 'shotB', priceKey: 'priceB', label: 'B 级', desc: '常规叙事' },
+  { key: 'shotC', priceKey: 'priceC', label: 'C 级', desc: '过场 / 空镜' }
+]
+
+function blankForm() {
+  return {
+    id: null,
+    title: '',
+    deliverType: 'IMAGE',
+    theme: '',
+    themeGroup: '男频',
+    targetPlatform: '',
+    background: '',
+    referenceDrama: '',
+    style: '',
+    aspectRatio: '9:16',
+    resolution: '1080P',
+    episodeCount: 20,
+    episodeDuration: 90,
+    shotA: 30,
+    shotB: 120,
+    shotC: 50,
+    characterCount: 6,
+    budgetMin: 7600,
+    budgetMax: 11200,
+    baselines: [],
+    toneRequirement: '',
+    forbiddenElements: '',
+    acceptGranularity: 'RANGE',
+    rangeSize: 50,
+    reworkLimit: 2,
+    deliveryDays: 17,
+    deliverList: '',
+    fileFormat: '',
+    authorizationScope: '',
+    signatureRequired: 0,
+    confidential: 0,
+    ipAuthorized: 0,
+    ipLicenseUrl: '',
+    filingStatus: ''
+  }
+}
+
+const form = reactive(blankForm())
+
+/* ==================== 校验规则 ==================== */
+
+const shotTotal = computed(() => num(form.shotA) + num(form.shotB) + num(form.shotC))
+const hasPrices = computed(() => est.value.priceA !== undefined && est.value.priceA !== null)
+
+function num(v) {
+  const n = Number(v)
+  return Number.isNaN(n) ? 0 : n
+}
+
+const rules = {
+  title: [{ required: true, message: '请填写剧名 / 项目名', trigger: 'blur' }],
+  deliverType: [{ required: true, message: '请选择交付类型', trigger: 'change' }],
+  acceptGranularity: [{ required: true, message: '请选择验收粒度', trigger: 'change' }],
+  shotA: [
+    {
+      validator: (rule, value, cb) => {
+        if (shotTotal.value <= 0) return cb(new Error('镜头合计至少 1 镜，请填写 A/B/C 配比'))
+        cb()
+      },
+      trigger: 'change'
+    }
+  ],
+  budgetMin: [
+    {
+      validator: (rule, value, cb) => {
+        if (!num(value) || !num(form.budgetMax)) return cb(new Error('请填写预算下限与上限'))
+        if (num(value) > num(form.budgetMax)) return cb(new Error('预算下限不能大于上限'))
+        cb()
+      },
+      trigger: 'change'
+    }
+  ],
+  budgetMax: [
+    {
+      validator: (rule, value, cb) => {
+        if (!num(value)) return cb(new Error('请填写预算上限'))
+        if (num(form.budgetMin) && num(form.budgetMin) > num(value)) return cb(new Error('预算上限不能小于下限'))
+        cb()
+      },
+      trigger: 'change'
+    }
+  ],
+  deliveryDays: [{ required: true, message: '请填写期望交期', trigger: 'change' }]
+}
 
 /** 粒度选项按环节过滤：剧本只能整批、图片只能区间/按集、视频三档 */
 const granularityOptions = computed(() => {
   const all = options.value.acceptGranularities || []
-  const type = form.deliverType
   const allow = {
     SCRIPT: ['WHOLE'],
     IMAGE: ['RANGE', 'EPISODE'],
@@ -380,19 +633,64 @@ const granularityOptions = computed(() => {
     VIDEO: ['ALL', 'EPISODE', 'RANGE'],
     VOICE: ['ALL', 'EPISODE', 'RANGE'],
     PACKAGE: ['ALL']
-  }[type] || ['RANGE']
+  }[form.deliverType] || ['RANGE']
   return all.filter((g) => allow.includes(g.code))
 })
 
 const granularityHint = computed(() => {
   const map = {
-    RANGE: '每 20-60 镜为一段，该段全部镜头通过即结算该段，接单人可多段并行交付',
+    RANGE: '每 N 镜为一个验收单元，该单元全部通过即结算，接单方可多单元并行交付',
     EPISODE: '每集全部镜头通过即结算该集，适合按集排产的项目',
     ALL: '全部镜头通过后一次性结算，适合整片交付',
     WHOLE: '剧本是连续叙事，必须整批验收，拆开判不了好坏'
   }
   return map[form.acceptGranularity] || ''
 })
+
+/** 预算 vs 建议区间：只提示不阻断 */
+const budgetVsSuggest = computed(() => {
+  const min = num(form.budgetMin)
+  const max = num(form.budgetMax)
+  const sMin = num(est.value.budgetMin)
+  const sMax = num(est.value.budgetMax)
+  if (!min || !max || !sMin || !sMax) return null
+  const mid = (min + max) / 2
+  if (mid < sMin) return { type: 'warning', text: '预算低于建议区间，可能没人投递' }
+  if (mid > sMax) return { type: 'danger', text: '预算高于建议区间，注意成本' }
+  return { type: 'success', text: '预算落在建议区间内' }
+})
+
+/* ==================== 试算 ==================== */
+
+function lvSubtotal(priceKey, qtyKey) {
+  const p = num(est.value[priceKey])
+  if (!p) return null
+  return p * num(form[qtyKey])
+}
+
+function recalc() {
+  clearTimeout(timer)
+  timer = setTimeout(async () => {
+    try {
+      est.value = await estimate({
+        deliverType: form.deliverType,
+        shotA: num(form.shotA),
+        shotB: num(form.shotB),
+        shotC: num(form.shotC),
+        deliveryDays: num(form.deliveryDays),
+        acceptGranularity: form.acceptGranularity,
+        rangeSize: form.rangeSize
+      })
+    } catch (e) {
+      // 试算是辅助信息，失败不打断填写，保留上一次结果
+    }
+  }, 240)
+}
+
+function onShotChange() {
+  stepError.value = -1
+  recalc()
+}
 
 function onTypeChange() {
   // 环节切换后，原粒度可能不再适用，自动落到首个合法项
@@ -402,6 +700,15 @@ function onTypeChange() {
   }
   recalc()
 }
+
+function applySuggestBudget() {
+  if (!est.value.budgetMin) return
+  form.budgetMin = Number(est.value.budgetMin)
+  form.budgetMax = Number(est.value.budgetMax)
+  ElMessage.success('已按建议区间填入，仍可手动调整')
+}
+
+/* ==================== 基准 ==================== */
 
 function addBaseline(fileType) {
   form.baselines.push({ fileType, name: '', fileUrl: '', sort: form.baselines.length })
@@ -416,54 +723,84 @@ function fillDemoBaseline() {
   ElMessage.success('已填入演示基准')
 }
 
-function recalc() {
-  clearTimeout(timer)
-  timer = setTimeout(async () => {
-    try {
-      estimateData.value = await estimate({
-        deliverType: form.deliverType,
-        shotA: form.shotA,
-        shotB: form.shotB,
-        shotC: form.shotC,
-        deliveryDays: form.deliveryDays,
-        acceptGranularity: form.acceptGranularity,
-        rangeSize: form.rangeSize
-      })
-    } catch (e) {
-      // 试算是辅助信息，失败不打断填写
+/* ==================== 分步与校验 ==================== */
+
+/** 步骤级业务规则（表单规则之外）：返回错误文案即阻断 */
+function stepGuard(i) {
+  if (i === 1) {
+    const ok = form.baselines.some((b) => b.fileUrl && ['CHARACTER', 'STYLE'].includes(b.fileType))
+    if (!ok) return '请至少添加 1 条「角色设定」或「画风参考」并填写文件地址'
+    if (form.referenceDrama && (form.ipAuthorized !== 1 || !form.ipLicenseUrl)) {
+      return '填写了参考剧集，属于改编类需求，必须提供 IP 授权证明'
     }
-  }, 260)
+  }
+  if (i === 2 && num(form.budgetMin) > num(form.budgetMax)) {
+    return '预算下限不能大于预算上限'
+  }
+  return ''
 }
 
 async function next() {
-  try {
-    if (step.value === 0) {
-      await formRef.value.validateField(['title', 'deliverType'])
+  const fields = STEP_FIELDS[step.value]
+  if (fields.length) {
+    try {
+      await formRef.value.validateField(fields)
+    } catch (e) {
+      stepError.value = step.value
+      ElMessage.warning('本步还有必填项未完成，请按红字提示补全')
+      return
     }
-    step.value++
-    if (step.value === 1) recalc()
-  } catch (e) {
-    // 校验未通过，停留在当前步
   }
+  const msg = stepGuard(step.value)
+  if (msg) {
+    stepError.value = step.value
+    ElMessage.warning(msg)
+    return
+  }
+  stepError.value = -1
+  step.value = Math.min(step.value + 1, 3)
+  if (step.value === 2) recalc()
+  await nextTick()
+}
+
+/** 提交前：逐步骤校验并定位到第一个出错步骤 */
+async function validateAll() {
+  for (let i = 0; i < STEP_FIELDS.length; i++) {
+    if (!STEP_FIELDS[i].length) continue
+    try {
+      await formRef.value.validateField(STEP_FIELDS[i])
+    } catch (e) {
+      return i
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    if (stepGuard(i)) return i
+  }
+  return -1
 }
 
 async function submit(draft) {
   if (!draft) {
+    const bad = await validateAll()
+    if (bad !== -1) {
+      step.value = bad
+      stepError.value = bad
+      ElMessage.warning(`第 ${bad + 1} 步「${STEP_TITLES[bad]}」还有必填项未完成`)
+      return
+    }
+    const guard = stepGuard(1) || stepGuard(2)
+    if (guard) {
+      ElMessage.warning(guard)
+      return
+    }
     try {
-      await formRef.value.validate()
+      await ElMessageBox.confirm(confirmText.value, '确认发布这条需求？', {
+        confirmButtonText: '确认发布',
+        cancelButtonText: '再检查一下',
+        type: 'warning',
+        dangerouslyUseHTMLString: false
+      })
     } catch (e) {
-      ElMessage.warning('还有必填项未完成，请检查各步骤')
-      return
-    }
-    // 发布前的本地预检，和后端规则对齐
-    if (!form.baselines.some((b) => b.fileUrl && ['CHARACTER', 'STYLE'].includes(b.fileType))) {
-      ElMessage.warning('请至少上传 1 个角色设定或画风参考，否则无法发布')
-      step.value = 2
-      return
-    }
-    if (form.referenceDrama && (form.ipAuthorized !== 1 || !form.ipLicenseUrl)) {
-      ElMessage.warning('填写了参考剧集，属于改编类需求，必须提供 IP 授权')
-      step.value = 3
       return
     }
   }
@@ -472,6 +809,7 @@ async function submit(draft) {
   try {
     const payload = { ...form, draft, baselines: form.baselines.filter((b) => b.fileUrl) }
     const id = await saveDemand(payload)
+    if (!draft) clearLocalDraft()
     ElMessage.success(editing.value ? '修改已保存' : draft ? '已存草稿' : '需求已发布，正在接收接单申请')
     router.replace(draft && !editing.value ? '/demand/list?status=DRAFT' : `/demand/detail/${id}`)
   } catch (e) {
@@ -480,6 +818,130 @@ async function submit(draft) {
     saving.value = false
   }
 }
+
+const confirmText = computed(() =>
+  [
+    `标题：${form.title || '-'}`,
+    `环节：${deliverTypeName.value}`,
+    `镜头：A ${form.shotA} / B ${form.shotB} / C ${form.shotC}（共 ${shotTotal.value} 镜）`,
+    `预算：${money(form.budgetMin)} ~ ${money(form.budgetMax)}`,
+    `交期：${form.deliveryDays} 天，验收粒度：${granularityName.value}`,
+    '',
+    '发布后需求进入「招募中」，接单方即可投递；配比与预算不能直接修改。'
+  ].join('\n')
+)
+
+const deliverTypeName = computed(() => nameOf(options.value.deliverTypes, form.deliverType))
+const granularityName = computed(() => nameOf(options.value.acceptGranularities, form.acceptGranularity))
+
+function nameOf(list, code) {
+  const hit = (list || []).find((o) => o.code === code)
+  return hit ? hit.name : code || '-'
+}
+
+/* ==================== 确认预览 ==================== */
+
+const previewGroups = computed(() => [
+  {
+    title: '基础信息',
+    items: [
+      { label: '剧名/项目名', value: form.title },
+      { label: '交付类型', value: deliverTypeName.value },
+      { label: '题材', value: [form.themeGroup, form.theme].filter(Boolean).join(' · ') },
+      { label: '画风', value: form.style },
+      { label: '目标平台', value: form.targetPlatform },
+      { label: '画幅/分辨率', value: [form.aspectRatio, form.resolution].filter(Boolean).join(' · ') },
+      { label: '参考剧集', value: form.referenceDrama },
+      { label: '项目背景', value: form.background }
+    ]
+  },
+  {
+    title: '创作要求',
+    items: [
+      { label: '集数 / 时长', value: `${form.episodeCount} 集 × ${form.episodeDuration} 秒` },
+      { label: '角色数', value: `${form.characterCount} 个` },
+      { label: '镜头配比', value: `A ${form.shotA} / B ${form.shotB} / C ${form.shotC}（共 ${shotTotal.value} 镜）` },
+      { label: '验收粒度', value: granularityName.value + (form.acceptGranularity === 'RANGE' ? `（每 ${form.rangeSize} 镜）` : '') },
+      { label: '免费返工', value: `${form.reworkLimit} 次` },
+      { label: '一致性基准', value: form.baselines.filter((b) => b.fileUrl).map((b) => b.name || b.fileType).join('、') },
+      { label: '色调要求', value: form.toneRequirement },
+      { label: '禁用元素', value: form.forbiddenElements },
+      { label: 'IP 授权', value: form.ipAuthorized === 1 ? `已有授权（${form.ipLicenseUrl || '未填地址'}）` : '原创' }
+    ]
+  },
+  {
+    title: '预算与交期',
+    items: [
+      { label: '参考价', value: est.value.refAmount ? money(est.value.refAmount) : '' },
+      { label: '建议区间', value: est.value.budgetMin ? `${money(est.value.budgetMin)} ~ ${money(est.value.budgetMax)}` : '' },
+      { label: '预算区间', value: `${money(form.budgetMin)} ~ ${money(form.budgetMax)}` },
+      { label: '期望交期', value: `${form.deliveryDays} 天` },
+      { label: '交付清单', value: form.deliverList },
+      { label: '交付格式', value: form.fileFormat },
+      { label: '授权范围', value: form.authorizationScope },
+      { label: '署名 / 保密', value: [form.signatureRequired ? '需署名' : '', form.confidential ? '保密项目' : ''].filter(Boolean).join(' · ') },
+      { label: '备案状态', value: form.filingStatus }
+    ]
+  }
+])
+
+/* ==================== 本地草稿 ==================== */
+
+function saveLocalDraft() {
+  if (editing.value) return
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ savedAt: new Date().toISOString(), data: { ...form } }))
+  } catch (e) {
+    // 隐私模式/超额时静默失败，不影响填写
+  }
+}
+
+function clearLocalDraft() {
+  localStorage.removeItem(DRAFT_KEY)
+  draftRestoredAt.value = ''
+}
+
+function loadLocalDraft() {
+  const raw = localStorage.getItem(DRAFT_KEY)
+  if (!raw) return false
+  try {
+    const parsed = JSON.parse(raw)
+    const data = parsed?.data
+    if (!data) return false
+    Object.keys(form).forEach((k) => {
+      if (data[k] !== undefined && data[k] !== null) form[k] = data[k]
+    })
+    if (!Array.isArray(form.baselines)) form.baselines = []
+    const d = parsed.savedAt ? new Date(parsed.savedAt) : null
+    draftRestoredAt.value = d && !Number.isNaN(d.getTime())
+      ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+      : ''
+    return true
+  } catch (e) {
+    localStorage.removeItem(DRAFT_KEY)
+    return false
+  }
+}
+
+function resetAll() {
+  clearLocalDraft()
+  Object.assign(form, blankForm())
+  formRef.value?.clearValidate()
+  step.value = 0
+  recalc()
+}
+
+watch(
+  form,
+  () => {
+    if (editing.value) return
+    clearTimeout(draftTimer)
+    draftTimer = setTimeout(saveLocalDraft, 700)
+  },
+  { deep: true }
+)
+
+/* ==================== 编辑态 ==================== */
 
 const EDIT_FIELDS = [
   'title', 'deliverType', 'theme', 'themeGroup', 'targetPlatform', 'background', 'referenceDrama',
@@ -504,7 +966,12 @@ async function loadForEdit() {
   }))
 }
 
+function onResize() {
+  narrow.value = window.innerWidth < 768
+}
+
 onMounted(async () => {
+  window.addEventListener('resize', onResize)
   options.value = await getOptions()
   if (editing.value) {
     try {
@@ -514,8 +981,16 @@ onMounted(async () => {
       router.replace('/demand/list')
       return
     }
+  } else {
+    loadLocalDraft()
   }
   recalc()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onResize)
+  clearTimeout(timer)
+  clearTimeout(draftTimer)
 })
 </script>
 
@@ -523,13 +998,27 @@ onMounted(async () => {
 .steps {
   background: #fff;
   border-radius: 8px;
-  padding: 20px 40px;
+  padding: 18px 20px;
   margin-bottom: 14px;
   border: 1px solid #eef0f5;
 }
 
+.draft-bar {
+  margin-bottom: 12px;
+
+  :deep(.el-alert__title) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+}
+
 .form-body {
   min-height: 420px;
+}
+
+.step-body {
+  padding: 4px 2px 8px;
 }
 
 .hint {
@@ -537,10 +1026,10 @@ onMounted(async () => {
   color: #a0a6b8;
   line-height: 1.7;
   margin-top: 4px;
-}
 
-.mb8 {
-  margin-bottom: 8px;
+  &.inline {
+    margin: 0;
+  }
 }
 
 .mb12 {
@@ -553,6 +1042,27 @@ onMounted(async () => {
 
 .mt12 {
   margin-top: 12px;
+}
+
+.ml16 {
+  margin-left: 16px;
+}
+
+.muted {
+  color: #8d94a6;
+}
+
+.inline-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.grow {
+  flex: 1;
+  min-width: 120px;
 }
 
 .level-box {
@@ -579,8 +1089,19 @@ onMounted(async () => {
 
   .lv-price {
     font-size: 11px;
-    color: #a0a6b8;
+    color: #8d94a6;
     margin-top: 6px;
+    line-height: 1.6;
+  }
+}
+
+.shot-sum {
+  font-size: 13px;
+  color: #1f2430;
+
+  b {
+    font-size: 15px;
+    color: #4b7bec;
   }
 }
 
@@ -593,12 +1114,125 @@ onMounted(async () => {
   gap: 8px;
   align-items: center;
   margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.bl-type {
+  width: 120px;
+}
+
+.bl-name {
+  width: 180px;
 }
 
 .baseline-actions {
   display: flex;
   gap: 8px;
   align-items: center;
+  flex-wrap: wrap;
+}
+
+.est-card {
+  border: 1px solid #e3ebfd;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #f6f9ff 0%, #fff 60%);
+  padding: 14px 16px;
+}
+
+.est-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+
+  .est-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #1f2430;
+  }
+
+  .est-sub {
+    font-size: 11.5px;
+    color: #8d94a6;
+  }
+}
+
+.est-formula {
+  font-size: 13px;
+  color: #4a5064;
+  line-height: 1.9;
+  background: #fff;
+  border: 1px dashed #dbe6fd;
+  border-radius: 8px;
+  padding: 8px 12px;
+
+  b {
+    font-size: 16px;
+    color: #e6543f;
+  }
+}
+
+.est-grid {
+  margin-top: 12px;
+}
+
+.est-item {
+  background: #fff;
+  border: 1px solid #eef0f5;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+
+  .k {
+    font-size: 11.5px;
+    color: #8d94a6;
+  }
+
+  .v {
+    font-size: 16px;
+    font-weight: 600;
+    color: #1f2430;
+    margin: 4px 0 2px;
+  }
+
+  .s {
+    font-size: 11px;
+    color: #b4b9c9;
+  }
+}
+
+.budget-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: -4px 0 4px;
+}
+
+.preview-group {
+  margin-bottom: 14px;
+
+  .pv-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #1f2430;
+    margin-bottom: 8px;
+    padding-left: 8px;
+    border-left: 3px solid #4b7bec;
+    line-height: 1.2;
+  }
+}
+
+.pv-empty {
+  color: #b4b9c9;
+}
+
+.pv-check {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 4px;
 }
 
 .form-footer {
@@ -608,5 +1242,25 @@ onMounted(async () => {
   padding-top: 20px;
   border-top: 1px solid #f4f5f9;
   margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 767px) {
+  .steps {
+    padding: 12px 8px;
+
+    :deep(.el-step__title) {
+      font-size: 11px;
+      line-height: 1.4;
+    }
+  }
+
+  .form-footer {
+    position: sticky;
+    bottom: 0;
+    background: #fff;
+    padding: 10px 0;
+    z-index: 5;
+  }
 }
 </style>
