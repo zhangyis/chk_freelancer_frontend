@@ -47,6 +47,8 @@ export const menuRoutes = [
     children: [
       { path: '/ops/style', meta: { title: '画风词库', icon: 'Brush' }, component: () => import('@/features/error/views/Placeholder.vue') },
       { path: '/ops/rank', meta: { title: '榜单与活动', icon: 'Trophy' }, component: () => import('@/features/error/views/Placeholder.vue') },
+      { path: '/system/config', meta: { title: '系统配置', icon: 'Setting' }, component: () => import('@/features/cfg/views/config.vue') },
+      { path: '/system/dict', meta: { title: '数据字典', icon: 'Collection' }, component: () => import('@/features/cfg/views/dict.vue') },
       { path: '/system/role', meta: { title: '角色与权限', icon: 'Lock' }, component: () => import('@/features/error/views/Placeholder.vue') },
       { path: '/system/log', meta: { title: '操作日志', icon: 'Memo' }, component: () => import('@/features/error/views/Placeholder.vue') }
     ]

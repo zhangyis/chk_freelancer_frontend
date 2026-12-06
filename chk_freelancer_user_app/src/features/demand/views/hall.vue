@@ -101,7 +101,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { showToast } from 'vant'
 import DemandDetail from '@/features/demand/views/detail.vue'
 import ApplyForm from '@/features/apply/views/index.vue'
-import { getDemandPage, getDemandDetail } from '@/features/demand/api'
+import { getDemandPage, getDemandDetail, getDictList } from '@/features/demand/api'
 import { money, demandStatusText, deliverTypeText } from '@/shared/format'
 
 const loading = ref(false)
@@ -127,13 +127,20 @@ const typeOptions = [
   { text: '合成', value: 'VIDEO' }
 ]
 
-const themeOptions = [
-  { text: '全部题材', value: '' },
-  { text: '国漫古风', value: 'GUOMAN' },
-  { text: '水墨', value: 'INK' },
-  { text: '赛博朋克', value: 'CYBER' },
-  { text: '末世废土', value: 'WASTELAND' }
-]
+// 题材下拉来自字典表（SOP 3.12.3），运营改完即生效；兜底只保留「全部题材」
+const themeOptions = ref([{ text: '全部题材', value: '' }])
+
+async function loadThemeOptions() {
+  try {
+    const rows = await getDictList('THEME')
+    themeOptions.value = [
+      { text: '全部题材', value: '' },
+      ...(rows || []).map((r) => ({ text: r.name, value: r.code }))
+    ]
+  } catch (err) {
+    // 字典接口异常时保留「全部题材」，不影响大厅主流程
+  }
+}
 
 // 子页导航状态（不引入新路由，避免改动公共层 router）
 const view = ref('list')
@@ -213,7 +220,10 @@ async function loadMore() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  loadThemeOptions()
+  load()
+})
 </script>
 
 <style scoped lang="scss">
