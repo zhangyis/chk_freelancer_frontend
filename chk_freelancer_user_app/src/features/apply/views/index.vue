@@ -16,11 +16,40 @@
           <div class="d-hint">预算 {{ money(demand.budgetMin) }} – {{ money(demand.budgetMax) }} · 交期 {{ demand.deliveryDays }} 天</div>
         </div>
 
+        <!-- O9：平台参考价（A/B/C 单价 × 需求配比试算，取服务端配置） -->
+        <div v-if="refPrice" class="card ref-card">
+          <div class="ref-head">
+            <div class="sec-title">平台参考价</div>
+            <van-button size="mini" plain type="primary" round @click="fillByRef">一键按参考价填充</van-button>
+          </div>
+          <div class="ref-list">
+            <div v-for="it in refPrice.items" :key="it.shotLevel" class="ref-row">
+              <span class="rl">{{ it.shotLevel }} 级</span>
+              <span class="rq">{{ money(it.refPrice) }}/镜 × {{ it.quantity }} 镜</span>
+              <span class="ra">{{ money(it.amount) }}</span>
+            </div>
+          </div>
+          <div class="ref-total">
+            <span>参考总价</span>
+            <b>{{ money(refPrice.refTotal) }}</b>
+          </div>
+          <div class="ref-sub">
+            建议报价区间 {{ money(refPrice.suggestMin) }} – {{ money(refPrice.suggestMax) }}
+          </div>
+          <div v-if="refPrice.historyUnitPrice" class="ref-sub">
+            你近期的成交均价 {{ money(refPrice.historyUnitPrice) }}/镜（已完成订单口径）
+          </div>
+          <div class="ref-note">参考价来自平台配置，仅供你评估工作量，不限制你的报价。</div>
+        </div>
+
         <div class="card">
           <div class="sec-title">镜头报价（数量须与需求配比一致）</div>
           <div v-for="lv in levels" :key="lv.key" class="quote-row">
             <div class="qr-label">{{ lv.key }} 级镜头</div>
-            <div class="qr-need">需求 {{ demand[lv.countField] }} 镜</div>
+            <div class="qr-need">
+              需求 {{ demand[lv.countField] }} 镜
+              <span v-if="refOf(lv.key)" class="qr-ref">参考 {{ money(refOf(lv.key)) }}/镜</span>
+            </div>
             <van-field
               v-model="form[lv.priceField]"
               type="number"
@@ -36,6 +65,30 @@
             <span class="calc-val">{{ money(estimated) }}</span>
           </div>
           <div class="calc-tip">仅供预估，最终金额以服务端按“数量 × 单价”核算为准。</div>
+
+          <!-- O9：您的报价 vs 需求方预算区间 -->
+          <div v-if="compare" class="cmp" :class="compare.level">
+            <div class="cmp-head">
+              <span>你的报价 vs 需求方预算</span>
+              <b class="cmp-label">{{ compare.label }}</b>
+            </div>
+            <div class="cmp-bar">
+              <span class="zone under"></span>
+              <span class="zone in"></span>
+              <span class="zone over"></span>
+              <span class="pin" :style="{ left: compare.pin + '%' }"></span>
+            </div>
+            <div class="cmp-scale">
+              <span>{{ money(demand.budgetMin) }}</span>
+              <span>{{ money(demand.budgetMax) }}</span>
+            </div>
+          </div>
+
+          <!-- O9：偏差超过配置阈值时的提示（仅提示，不阻断提交） -->
+          <div v-if="deviationTip" class="dev-warn">
+            <van-icon name="warning-o" />
+            <span>{{ deviationTip }}</span>
+          </div>
         </div>
 
         <div class="card">
@@ -87,15 +140,17 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch } from 'vue'
-import { showToast } from 'vant'
-import { submitApply } from '@/features/apply/api'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { showToast, showConfirmDialog } from 'vant'
+import { submitApply, getRefPrice } from '@/features/apply/api'
 import { money } from '@/shared/format'
 
 const props = defineProps({ demand: { type: Object, default: null } })
 const emit = defineEmits(['back', 'submitted'])
 
 const submitting = ref(false)
+/** 平台参考价（O9，服务端按 cfg_pricing × 需求配比试算；拿不到则不展示该卡片，不影响报价） */
+const refPrice = ref(null)
 
 const levels = [
   { key: 'A', countField: 'shotA', priceField: 'priceA' },
@@ -121,6 +176,43 @@ watch(
   { immediate: true }
 )
 
+// 参考价只读拉一次；失败静默（拦截器已提示），页面退化为「无参考价」照常报价
+async function loadRefPrice() {
+  const id = props.demand && props.demand.id
+  if (!id) return
+  try {
+    refPrice.value = await getRefPrice(id)
+  } catch (err) {
+    refPrice.value = null
+  }
+}
+
+onMounted(loadRefPrice)
+watch(() => (props.demand && props.demand.id), loadRefPrice)
+
+/** 某等级的参考单价（页面行内提示用） */
+function refOf(level) {
+  const list = (refPrice.value && refPrice.value.items) || []
+  const hit = list.find((it) => it.shotLevel === level)
+  return hit ? hit.refPrice : null
+}
+
+/** 一键按参考价填充 A/B/C 单价（仍可手动改） */
+function fillByRef() {
+  const list = (refPrice.value && refPrice.value.items) || []
+  if (!list.length) {
+    showToast('参考价暂不可用')
+    return
+  }
+  list.forEach((it) => {
+    const lv = levels.find((x) => x.key === it.shotLevel)
+    if (lv && it.refPrice !== null && it.refPrice !== undefined) {
+      form[lv.priceField] = String(it.refPrice)
+    }
+  })
+  showToast('已按参考价填充，可继续调整')
+}
+
 // 金额不信任前端，这里仅做展示用预估
 const estimated = computed(() => {
   if (!props.demand) return 0
@@ -131,6 +223,56 @@ const estimated = computed(() => {
     sum += qty * price
   })
   return Math.round(sum * 100) / 100
+})
+
+/** 需求方预算区间 */
+const budget = computed(() => {
+  const d = props.demand
+  if (!d) return null
+  const min = Number(d.budgetMin)
+  const max = Number(d.budgetMax)
+  if (Number.isNaN(min) || Number.isNaN(max) || max <= 0) return null
+  return { min, max }
+})
+
+/**
+ * O9：您的报价 vs 需求方预算（三档：低于下限 / 区间内 / 高于上限）
+ * pin 为对比条上的位置百分比：区间内按比例落在中段，超/低则贴边并保持可见
+ */
+const compare = computed(() => {
+  const b = budget.value
+  if (!b || !estimated.value || estimated.value <= 0) return null
+  const z = estimated.value
+  let level = 'in'
+  let label = '在预算区间内'
+  let pin = 50
+  if (z > b.max) {
+    level = 'over'
+    label = `高于预算上限 ${money(z - b.max)}`
+    pin = 82 + Math.min(13, ((z - b.max) / b.max) * 30)
+  } else if (z < b.min) {
+    level = 'under'
+    label = `低于预算下限 ${money(b.min - z)}`
+    pin = 18 - Math.min(13, ((b.min - z) / b.max) * 30)
+  } else {
+    const span = b.max - b.min
+    pin = span > 0 ? 18 + ((z - b.min) / span) * 64 : 50
+  }
+  return { level, label, pin }
+})
+
+/** O9：报价相对平台参考价的偏差提示（阈值取服务端配置，未配置则始终不提示） */
+const deviationTip = computed(() => {
+  const refData = refPrice.value
+  if (!refData || !refData.deviationWarn) return ''
+  const refTotal = Number(refData.refTotal)
+  const warn = Number(refData.deviationWarn)
+  if (!refTotal || !warn || !estimated.value || estimated.value <= 0) return ''
+  const pct = (estimated.value - refTotal) / refTotal
+  if (Math.abs(pct) <= warn) return ''
+  const dir = pct > 0 ? '高于' : '低于'
+  const limit = Math.round(warn * 100)
+  return `报价与参考价偏差较大（${dir}参考总价 ${Math.abs(pct * 100).toFixed(0)}%，阈值 ${limit}%），可能影响录用`
 })
 
 // 交期参考建议：按平台参考产能反算，仅提示，不阻挡提交（B21）
@@ -172,6 +314,18 @@ async function onSubmit() {
   const deliveryDays = Number(form.deliveryDays)
   if (!deliveryDays || deliveryDays <= 0) {
     showToast('请填写承诺交期')
+    return
+  }
+
+  // O9：提交前二次确认，展示服务端口径的预估总价与交期，避免误提交
+  try {
+    await showConfirmDialog({
+      title: '确认提交报价',
+      message: `总价 ${money(estimated.value)}，承诺交期 ${deliveryDays} 天。\n提交后同一需求不可重复报价（被驳回后可重新投递）。`,
+      confirmButtonText: '确认提交',
+      cancelButtonText: '再想想'
+    })
+  } catch (err) {
     return
   }
 
@@ -232,6 +386,189 @@ async function onSubmit() {
   margin-bottom: 12px;
   padding-left: 8px;
   border-left: 3px solid #5b4be8;
+}
+
+/* ==================== O9：平台参考价 ==================== */
+.ref-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  .sec-title {
+    margin-bottom: 0;
+  }
+}
+
+.ref-list {
+  margin-top: 10px;
+}
+
+.ref-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px dashed #f2f3f5;
+  font-size: 12.5px;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  .rl {
+    flex: none;
+    width: 46px;
+    font-weight: 600;
+  }
+
+  .rq {
+    flex: 1;
+    min-width: 0;
+    color: #646566;
+  }
+
+  .ra {
+    flex: none;
+    font-weight: 600;
+    color: #323233;
+  }
+}
+
+.ref-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: #f4f2ff;
+  border-radius: 8px;
+  font-size: 13px;
+
+  b {
+    font-size: 17px;
+    color: #5b4be8;
+  }
+}
+
+.ref-sub {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: #646566;
+}
+
+.ref-note {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #969799;
+  line-height: 1.6;
+}
+
+.qr-ref {
+  margin-left: 6px;
+  color: #5b4be8;
+}
+
+/* ==================== O9：报价 vs 预算对比条 ==================== */
+.cmp {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: #f7f8fa;
+  border-radius: 8px;
+
+  .cmp-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: #646566;
+
+    .cmp-label {
+      flex: none;
+      font-size: 12px;
+      font-weight: 600;
+    }
+  }
+
+  &.in .cmp-label {
+    color: #07c160;
+  }
+
+  &.under .cmp-label {
+    color: #ff8917;
+  }
+
+  &.over .cmp-label {
+    color: #ee0a24;
+  }
+
+  .cmp-bar {
+    position: relative;
+    display: flex;
+    height: 8px;
+    margin: 10px 0 4px;
+    border-radius: 4px;
+
+    .zone {
+      height: 100%;
+    }
+
+    .zone.under {
+      width: 18%;
+      background: #ffd591;
+      border-radius: 4px 0 0 4px;
+    }
+
+    .zone.in {
+      width: 64%;
+      background: #95d475;
+    }
+
+    .zone.over {
+      width: 18%;
+      background: #ffb4b4;
+      border-radius: 0 4px 4px 0;
+    }
+
+    .pin {
+      position: absolute;
+      top: 50%;
+      width: 10px;
+      height: 10px;
+      margin-left: -5px;
+      transform: translateY(-50%);
+      background: #fff;
+      border: 2px solid #323233;
+      border-radius: 50%;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    }
+  }
+
+  .cmp-scale {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: #969799;
+  }
+}
+
+/* ==================== O9：偏差提示 ==================== */
+.dev-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: #fff2e8;
+  border-radius: 8px;
+  font-size: 11.5px;
+  color: #ad4e00;
+  line-height: 1.6;
+
+  .van-icon {
+    flex: none;
+    margin-top: 2px;
+  }
 }
 
 .quote-row {
