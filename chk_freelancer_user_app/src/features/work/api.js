@@ -6,6 +6,12 @@ export const getWorkOptions = () => request.post('/work/options')
 /** 我的作品分页（POST body）：{ pageNum, pageSize, workType, status } */
 export const getWorkPage = (params) => request.post('/work/page', params)
 
+/**
+ * 作品广场分页（O1）：{ pageNum, pageSize, workType, sort }
+ * 只返回已通过审核的作品；sort=latest（默认）/ hot（点赞×1+收藏×2+评论×3）
+ */
+export const getWorkSquare = (params) => request.post('/work/square', params)
+
 /** 作品详情：含素材列表与剧本文案正文 */
 export const getWorkDetail = (id) => request.get(`/work/detail/${id}`)
 
