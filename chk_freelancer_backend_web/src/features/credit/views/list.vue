@@ -12,11 +12,16 @@
         <div class="sub tip">
           互动口径：{{ options.rewardFormula || '点赞×1 + 收藏×2 + 评论×3 + 浏览折算' }}；日批跑每天 04:20 自动执行（与下方按钮同一套逻辑，幂等）
         </div>
+        <div class="sub tip">
+          信誉恢复：{{ options.recoverFormula || '连续 30 天无有效违规 +1 分，每月最多 +2 分' }}；日批跑每天 04:30 自动执行，也可手动触发（幂等）
+        </div>
       </div>
       <div class="head-actions">
         <el-button type="primary" @click="openAdjust()">手动调整</el-button>
         <el-button @click="runGoodWorkAction(true)">优质作品演练</el-button>
         <el-button @click="runGoodWorkAction(false)">优质作品加分</el-button>
+        <el-button @click="recoverAction(true)">信誉恢复演练</el-button>
+        <el-button @click="recoverAction(false)">信誉恢复</el-button>
         <el-button @click="syncLevelAction">等级同步</el-button>
       </div>
     </div>
@@ -205,14 +210,17 @@
         <el-descriptions-item label="处理">{{ runResult.changed }}</el-descriptions-item>
         <el-descriptions-item label="跳过">{{ runResult.skipped }}</el-descriptions-item>
         <el-descriptions-item label="封顶/无变化" :span="2">{{ runResult.capped }}</el-descriptions-item>
-        <el-descriptions-item label="本次规则" :span="2">
-          <span v-if="runResult.rewardDays != null">
+        <el-descriptions-item v-if="runResult.message" label="结论" :span="2">{{ runResult.message }}</el-descriptions-item>
+        <el-descriptions-item label="规则口径" :span="2">
+          <span v-if="runResult.minInteractions != null">
             满 {{ runResult.rewardDays }} 天 · 互动 ≥ {{ runResult.minInteractions }} 分 · 每作品 +{{ runResult.bonus }} ·
             每月上限 {{ runResult.monthlyCap }}
           </span>
-          <span v-else>—</span>
+          <span v-else>{{ runResult.formula || '—' }}</span>
         </el-descriptions-item>
-        <el-descriptions-item v-if="runResult.formula" label="互动口径" :span="2">{{ runResult.formula }}</el-descriptions-item>
+        <el-descriptions-item v-if="runResult.formula && runResult.minInteractions != null" label="互动口径" :span="2">
+          {{ runResult.formula }}
+        </el-descriptions-item>
       </el-descriptions>
       <div v-if="(runResult?.details || []).length" class="details">
         <div v-for="(d, i) in runResult.details" :key="i" class="detail-line">{{ d }}</div>
@@ -235,6 +243,7 @@ import {
   pageCredit,
   penalizeReport,
   revokeCredit,
+  runCreditRecover,
   runGoodWork,
   runLevelSync
 } from '@/features/credit/api'
@@ -422,8 +431,37 @@ async function runGoodWorkAction(dryRun) {
   }
 }
 
-async function syncLevelAction() {
+/**
+ * 信誉恢复（O11）：连续 N 天无有效违规的创作者加回分数，每月封顶
+ * dryRun=true 只演练不写库；真实执行前二次确认（幂等，同日重跑不会重复加）
+ */
+async function recoverAction(dryRun) {
+  if (!dryRun) {
+    try {
+      await ElMessageBox.confirm(
+        `将按「${options.value.recoverFormula || '连续 30 天无有效违规 +1 分，每月最多 +2 分'}」真实加分，是否继续？`,
+        '信誉恢复',
+        { type: 'warning' }
+      )
+    } catch (e) {
+      return
+    }
+  }
+  acting.value = true
   try {
+    const res = await runCreditRecover({ dryRun })
+    runResult.value = res || {}
+    runTitle.value = dryRun ? '信誉恢复 · 演练结果' : '信誉恢复 · 执行结果'
+    runDialog.value = true
+    if (!dryRun) load()
+  } catch (e) {
+    // 拦截器已提示
+  } finally {
+    acting.value = false
+  }
+}
+
+async function syncLevelAction() {  try {
     await ElMessageBox.confirm('按当前信誉分重算全部创作者等级（档位线调整后使用），是否继续？', '等级同步', {
       type: 'warning'
     })

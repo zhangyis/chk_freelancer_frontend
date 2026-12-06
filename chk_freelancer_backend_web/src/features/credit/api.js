@@ -26,6 +26,9 @@ export const runGoodWork = (data) => request.post('/api/backend/credit/good-work
 /** 等级同步：{ dryRun } */
 export const runLevelSync = (data) => request.post('/api/backend/credit/level/sync', data)
 
+/** 信誉恢复批跑（O11）：{ dryRun } —— 连续 N 天无有效违规 +N 分，每月封顶，同日重跑幂等 */
+export const runCreditRecover = (data) => request.post('/api/backend/credit/recover/run', data)
+
 /** 规则与选项：来源/等级字典、上下限、接单阈值、加减分封顶 */
 export const creditOptions = () => request.post('/api/backend/credit/options')
 
