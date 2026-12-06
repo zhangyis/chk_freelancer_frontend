@@ -12,3 +12,9 @@ export const getDemandDetail = (id) => request.get(`/demand/${id}`)
 
 /** 数据字典（题材/画风/平台/擅长标签/问题类型），下拉统一走这里取数，前端不再写死 */
 export const getDictList = (type) => request.post('/dict/list', { type })
+
+/**
+ * 大厅筛选选项（O6）：交付类型来自发布需求同一份枚举，返回 { deliverTypes: [{ code, name, note }] }
+ * 前端 value 用 code、label 用 name，说明用 note —— 不在页面写死中文数组
+ */
+export const getDemandOptions = () => request.post('/demand/options', {})

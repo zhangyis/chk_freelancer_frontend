@@ -125,7 +125,7 @@ import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { showToast } from 'vant'
 import DemandDetail from '@/features/demand/views/detail.vue'
 import ApplyForm from '@/features/apply/views/index.vue'
-import { getDemandPage, getDemandDetail, getDictList } from '@/features/demand/api'
+import { getDemandPage, getDemandDetail, getDictList, getDemandOptions } from '@/features/demand/api'
 import { money, datetime, demandStatusText, deliverTypeText } from '@/shared/format'
 
 const loading = ref(false)
@@ -141,15 +141,22 @@ const filter = reactive({ deliverType: '', theme: '', sort: 'latest' })
 const pages = computed(() => Math.ceil(total.value / pageSize))
 const sumApply = computed(() => list.value.reduce((s, d) => s + (d.applyCount || 0), 0))
 
-const typeOptions = [
-  { text: '全部环节', value: '' },
-  { text: '剧本', value: 'SCRIPT' },
-  { text: '人设', value: 'SETTING' },
-  { text: '分镜', value: 'STORYBOARD' },
-  { text: '画面', value: 'IMAGE' },
-  { text: '配音', value: 'VOICE' },
-  { text: '合成', value: 'VIDEO' }
-]
+const typeOptions = ref([{ text: '全部交付类型', value: '' }])
+
+// 交付类型下拉来自后端选项接口（O6）：与 B 端发布需求同一份枚举，页面不写死中文数组，
+// 运营改枚举后两端同时生效；接口异常时只保留「全部交付类型」，不影响大厅主流程
+async function loadTypeOptions() {
+  try {
+    const data = await getDemandOptions()
+    const rows = data?.deliverTypes || []
+    typeOptions.value = [
+      { text: '全部交付类型', value: '' },
+      ...rows.map((r) => ({ text: r.name, value: r.code }))
+    ]
+  } catch (err) {
+    // 选项接口异常：保留「全部交付类型」，列表仍可正常浏览
+  }
+}
 
 // 排序（O8）：后端白名单校验，非法值回落「最新」
 const sortOptions = [
@@ -292,6 +299,7 @@ async function loadMore() {
 }
 
 onMounted(() => {
+  loadTypeOptions()
   loadThemeOptions()
   load()
   // 每秒推进一次本地时钟，倒计时自动走秒；离开页面立即清掉

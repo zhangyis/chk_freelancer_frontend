@@ -28,6 +28,11 @@
           <span v-if="d.style" class="tag">{{ d.style }}</span>
           <span class="tag status">{{ demandStatusText(d.status) }}</span>
         </div>
+        <!-- 交付类型说明（O6）：Boss 反馈只看「画面 / 合成」分不清这单到底要交什么 -->
+        <div v-if="d.deliverTypeNote" class="d-type-note">
+          <van-icon name="info-o" />
+          <span>{{ d.deliverTypeNote }}</span>
+        </div>
       </div>
 
       <div class="card">
@@ -185,6 +190,24 @@ onMounted(load)
       color: #5b4be8;
       background: #f0edff;
     }
+  }
+}
+
+.d-type-note {
+  display: flex;
+  gap: 4px;
+  align-items: flex-start;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: #faf9ff;
+  font-size: 11.5px;
+  color: #646566;
+  line-height: 1.5;
+
+  .van-icon {
+    margin-top: 1px;
+    color: #5b4be8;
   }
 }
 
