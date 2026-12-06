@@ -4,6 +4,9 @@
       <component :is="Component" />
     </router-view>
 
+    <!-- O4：全局消息铃铛，各主页面右下角常驻，点击进消息中心 -->
+    <message-bell />
+
     <van-tabbar v-if="showTabbar" route safe-area-inset-bottom>
       <van-tabbar-item to="/hall" icon="orders-o">大厅</van-tabbar-item>
       <van-tabbar-item to="/orders" icon="todo-list-o">订单</van-tabbar-item>
@@ -16,6 +19,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import MessageBell from '@/features/notification/components/message-bell.vue'
 
 const route = useRoute()
 const showTabbar = computed(() => route.meta?.tab !== false)
