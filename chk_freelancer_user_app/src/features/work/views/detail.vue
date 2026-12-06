@@ -62,6 +62,13 @@
 
         <div v-if="data.description" class="d-desc">{{ data.description }}</div>
 
+        <!-- O1：广场进来看他人作品时展示作者 -->
+        <div v-if="!data.mine && data.authorName" class="d-author">
+          <img v-if="data.authorAvatar" :src="data.authorAvatar" alt="" class="d-avatar" />
+          <van-icon v-else name="user-o" class="d-avatar ph" />
+          <span class="d-name">{{ data.authorName }}</span>
+        </div>
+
         <div v-if="data.status === 'REJECTED' && data.auditRemark" class="d-reject">
           驳回原因：{{ data.auditRemark }}
         </div>
@@ -76,6 +83,11 @@
 
         <div v-if="data.status === 'PENDING'" class="d-notice">
           作品正在审核中，通过后会出现在企业可见的作品集里。
+        </div>
+
+        <!-- O1：作者侧明确告知已上广场 -->
+        <div v-if="data.mine && data.status === 'PASSED'" class="d-notice d-pass">
+          作品已通过审核，已在作品广场公开展示，其他用户可点赞、收藏、评论。
         </div>
       </div>
 
@@ -327,6 +339,36 @@ onMounted(load)
   white-space: pre-wrap;
 }
 
+.d-author {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: #646566;
+
+  .d-avatar {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    object-fit: cover;
+
+    &.ph {
+      display: grid;
+      place-items: center;
+      background: #f2f3f5;
+      color: #c8c9cc;
+      font-size: 12px;
+    }
+  }
+
+  .d-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 .d-reject {
   margin-top: 10px;
   font-size: 12px;
@@ -351,6 +393,11 @@ onMounted(load)
   border-radius: 6px;
   padding: 8px 10px;
   line-height: 1.6;
+
+  &.d-pass {
+    color: #07c160;
+    background: #e8f7ee;
+  }
 }
 
 .footer {

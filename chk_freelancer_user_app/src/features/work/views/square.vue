@@ -1,84 +1,87 @@
 <template>
-  <!-- 详情子页：复用 U1/U2 详情（他人仅已通过审核的作品可看，可点赞/收藏/评论） -->
-  <WorkDetail
-    v-if="view === 'detail'"
-    :work-id="viewingId"
-    @back="backToList"
-    @edit="onEditMine"
-    @deleted="backToList"
-  />
+  <!-- 单一根节点：外层用 v-show 控制「广场 / 我的」切换，fragment 根会让 v-show 失效 -->
+  <div class="square-page">
+    <!-- 详情子页：复用 U1/U2 详情（他人仅已通过审核的作品可看，可点赞/收藏/评论） -->
+    <WorkDetail
+      v-if="view === 'detail'"
+      :work-id="viewingId"
+      @back="backToList"
+      @edit="onEditMine"
+      @deleted="backToList"
+    />
 
-  <div v-else class="square">
-    <div class="page-head">
-      <div class="title">作品广场</div>
-      <div class="sub">平台已通过审核的创作者作品，进详情可点赞、收藏、评论</div>
-    </div>
+    <div v-else class="square">
+      <div class="page-head">
+        <div class="title">作品广场</div>
+        <div class="sub">平台已通过审核的创作者作品，进详情可点赞、收藏、评论</div>
+      </div>
 
-    <div class="filters">
-      <van-dropdown-menu active-color="#5b4be8">
-        <van-dropdown-item v-model="query.workType" :options="typeOptions" @change="reload" />
-        <van-dropdown-item v-model="query.sort" :options="sortOptions" @change="reload" />
-      </van-dropdown-menu>
-    </div>
+      <div class="filters">
+        <van-dropdown-menu active-color="#5b4be8">
+          <van-dropdown-item v-model="query.workType" :options="typeOptions" @change="reload" />
+          <van-dropdown-item v-model="query.sort" :options="sortOptions" @change="reload" />
+        </van-dropdown-menu>
+      </div>
 
-    <!-- 四态：loading -->
-    <div v-if="loading" class="empty-wrap">
-      <div class="grid">
-        <div v-for="n in 4" :key="n" class="card sq-card">
-          <van-skeleton title :row="2" />
+      <!-- 四态：loading -->
+      <div v-if="loading" class="empty-wrap">
+        <div class="grid">
+          <div v-for="n in 4" :key="n" class="card sq-card">
+            <van-skeleton title :row="2" />
+          </div>
         </div>
       </div>
-    </div>
 
-    <!-- 四态：error -->
-    <div v-else-if="error" class="empty-wrap">
-      <van-empty image="error" description="加载失败，请重试">
-        <van-button type="primary" size="small" round @click="reload">重新加载</van-button>
-      </van-empty>
-    </div>
+      <!-- 四态：error -->
+      <div v-else-if="error" class="empty-wrap">
+        <van-empty image="error" description="加载失败，请重试">
+          <van-button type="primary" size="small" round @click="reload">重新加载</van-button>
+        </van-empty>
+      </div>
 
-    <!-- 四态：empty -->
-    <div v-else-if="list.length === 0" class="empty-wrap">
-      <van-empty image="search" :description="emptyText">
-        <div class="hint">
-          <p>广场只展示通过平台审核的作品；作品审核通过后会立即出现在这里。</p>
-        </div>
-      </van-empty>
-    </div>
+      <!-- 四态：empty -->
+      <div v-else-if="list.length === 0" class="empty-wrap">
+        <van-empty image="search" :description="emptyText">
+          <div class="hint">
+            <p>广场只展示通过平台审核的作品；作品审核通过后会立即出现在这里。</p>
+          </div>
+        </van-empty>
+      </div>
 
-    <!-- 四态：normal：两列卡片瀑布 -->
-    <div v-else class="list">
-      <div class="grid">
-        <div v-for="w in list" :key="w.id" class="card sq-card" @click="openDetail(w.id)">
-          <div class="sq-cover">
-            <img v-if="w.coverUrl" :src="w.coverUrl" alt="" loading="lazy" />
-            <div v-else class="ph">
-              <van-icon :name="iconOf(w.workType)" />
+      <!-- 四态：normal：两列卡片瀑布 -->
+      <div v-else class="list">
+        <div class="grid">
+          <div v-for="w in list" :key="w.id" class="card sq-card" @click="openDetail(w.id)">
+            <div class="sq-cover">
+              <img v-if="w.coverUrl" :src="w.coverUrl" alt="" loading="lazy" />
+              <div v-else class="ph">
+                <van-icon :name="iconOf(w.workType)" />
+              </div>
+              <span v-if="w.workType === 'VIDEO'" class="play-badge">
+                <van-icon name="play" />
+              </span>
+              <span v-if="w.workType === 'VIDEO' && w.duration" class="dur">{{ w.duration }}s</span>
             </div>
-            <span v-if="w.workType === 'VIDEO'" class="play-badge">
-              <van-icon name="play" />
-            </span>
-            <span v-if="w.workType === 'VIDEO' && w.duration" class="dur">{{ w.duration }}s</span>
-          </div>
-          <div class="sq-title">{{ w.title }}</div>
-          <div class="sq-author">
-            <img v-if="w.authorAvatar" :src="w.authorAvatar" alt="" class="sq-avatar" />
-            <van-icon v-else name="user-o" class="sq-avatar ph" />
-            <span class="sq-name">{{ w.authorName || '创作者' }}</span>
-          </div>
-          <div class="sq-meta">
-            <span><van-icon name="good-job-o" /> {{ w.likeCount || 0 }}</span>
-            <span><van-icon name="star-o" /> {{ w.collectCount || 0 }}</span>
-            <span><van-icon name="comment-o" /> {{ w.commentCount || 0 }}</span>
+            <div class="sq-title">{{ w.title }}</div>
+            <div class="sq-author">
+              <img v-if="w.authorAvatar" :src="w.authorAvatar" alt="" class="sq-avatar" />
+              <van-icon v-else name="user-o" class="sq-avatar ph" />
+              <span class="sq-name">{{ w.authorName || '创作者' }}</span>
+            </div>
+            <div class="sq-meta">
+              <span><van-icon name="good-job-o" /> {{ w.likeCount || 0 }}</span>
+              <span><van-icon name="star-o" /> {{ w.collectCount || 0 }}</span>
+              <span><van-icon name="comment-o" /> {{ w.commentCount || 0 }}</span>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="more">
-        <van-button v-if="pageNum < pages" block plain type="primary" round :loading="loadingMore" @click="loadMore">
-          加载更多
-        </van-button>
-        <div v-else class="no-more">— 已显示全部 —</div>
+        <div class="more">
+          <van-button v-if="pageNum < pages" block plain type="primary" round :loading="loadingMore" @click="loadMore">
+            加载更多
+          </van-button>
+          <div v-else class="no-more">— 已显示全部 —</div>
+        </div>
       </div>
     </div>
   </div>
@@ -197,8 +200,12 @@ onMounted(load)
 <style scoped lang="scss">
 .filters {
   margin: 0 12px 10px;
-  border-radius: 10px;
-  overflow: hidden;
+
+  :deep(.van-dropdown-menu__bar) {
+    border-radius: 10px;
+    box-shadow: none;
+    background: #fff;
+  }
 }
 
 .list {

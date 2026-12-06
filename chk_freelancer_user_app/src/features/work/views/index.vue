@@ -1,17 +1,19 @@
 <template>
-  <!-- 编辑/发布子页：保存后回列表并刷新 -->
-  <WorkEditor v-if="view === 'editor'" :work-id="editingId" @back="backToList" @saved="onSaved" />
+  <!-- 单一根节点：外层「广场 / 我的」用 v-show 切换，fragment 根会让 v-show 失效 -->
+  <div class="works-page">
+    <!-- 编辑/发布子页：保存后回列表并刷新 -->
+    <WorkEditor v-if="view === 'editor'" :work-id="editingId" @back="backToList" @saved="onSaved" />
 
-  <!-- 详情子页 -->
-  <WorkDetail
-    v-else-if="view === 'detail'"
-    :work-id="viewingId"
-    @back="backToList"
-    @edit="openEditor"
-    @deleted="backToList"
-  />
+    <!-- 详情子页 -->
+    <WorkDetail
+      v-else-if="view === 'detail'"
+      :work-id="viewingId"
+      @back="backToList"
+      @edit="openEditor"
+      @deleted="backToList"
+    />
 
-  <div v-else class="works">
+    <div v-else class="works">
     <div class="page-head">
       <div class="head-row">
         <div class="head-text">
@@ -22,7 +24,8 @@
       </div>
     </div>
 
-    <van-tabs v-model:active="tab" sticky @change="reload">
+    <!-- O1：外层已有「广场 / 我的」吸顶 tab，这里不再 sticky，避免两层吸顶重叠 -->
+    <van-tabs v-model:active="tab" @change="reload">
       <van-tab title="全部" />
       <van-tab title="图片" />
       <van-tab title="视频" />
@@ -76,6 +79,10 @@
               <div class="wc-title">{{ w.title }}</div>
               <span class="wc-status" :class="statusClass(w.status)">{{ w.statusText }}</span>
             </div>
+            <!-- O1：审核通过的作品已在作品广场公开展示，这里明确告知作者 -->
+            <div v-if="w.status === 'PASSED'" class="wc-square-tip">
+              <van-icon name="shop-o" /> 已在广场展示
+            </div>
             <div class="wc-tags">
               <span class="tag">{{ w.workTypeText }}</span>
               <span v-if="w.theme" class="tag">{{ w.theme }}</span>
@@ -110,6 +117,7 @@
         </van-button>
         <div v-else class="no-more">— 已显示全部 —</div>
       </div>
+    </div>
     </div>
   </div>
 </template>
@@ -383,7 +391,6 @@ onMounted(load)
     gap: 5px;
     flex-wrap: wrap;
     margin-top: 6px;
-
     .tag {
       font-size: 10.5px;
       color: #5b4be8;
@@ -391,6 +398,18 @@ onMounted(load)
       border-radius: 3px;
       padding: 1px 6px;
     }
+  }
+
+  .wc-square-tip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-top: 6px;
+    font-size: 10.5px;
+    color: #07c160;
+    background: #e8f7ee;
+    border-radius: 3px;
+    padding: 1px 6px;
   }
 
   .wc-meta {

@@ -4,19 +4,26 @@
       <div>
         <div class="title">作品审核</div>
         <div class="sub">
-          待审 {{ options.pendingCount || 0 }} 个 · 已通过 {{ options.passedCount || 0 }} 个 ·
-          已驳回 {{ options.rejectedCount || 0 }} 个（POST /api/backend/work/page）
+          共 {{ options.totalCount || 0 }} 个 · 待审 {{ options.pendingCount || 0 }} 个 · 已通过
+          {{ options.passedCount || 0 }} 个 · 已驳回 {{ options.rejectedCount || 0 }} 个 · 已下架
+          {{ options.offCount || 0 }} 个（POST /api/backend/work/page）
         </div>
       </div>
     </div>
 
     <div class="page-card">
+      <!-- 状态 tab：默认「全部」，每档带数量；审核后自动切到结果所在档，避免「审完就找不到了」 -->
+      <el-tabs v-model="query.status" class="status-tabs" @tab-change="search(1)">
+        <el-tab-pane label="全部" name="ALL" />
+        <el-tab-pane
+          v-for="o in workStatusOptions"
+          :key="o.value"
+          :label="`${o.label} ${statusCount(o.value)}`"
+          :name="o.value"
+        />
+      </el-tabs>
+
       <el-form inline class="filter">
-        <el-form-item label="状态">
-          <el-select v-model="query.status" placeholder="全部" clearable style="width: 130px" @change="search(1)">
-            <el-option v-for="o in statusOptions" :key="o.value" :label="o.label" :value="o.value" />
-          </el-select>
-        </el-form-item>
         <el-form-item label="类型">
           <el-select v-model="query.workType" placeholder="全部" clearable style="width: 120px" @change="search(1)">
             <el-option v-for="o in options.workTypes || []" :key="o.code" :label="o.name" :value="o.code" />
@@ -186,8 +193,8 @@
               <el-form-item>
                 <el-button type="primary" :loading="submitting" @click="submit">提交审核</el-button>
                 <span class="hint">
-                  通过后：作品公开展示，其他用户可见可互动；<br />
-                  驳回后：仅作者可见，并在作品详情展示驳回原因；两种结果都通知作者。
+                  通过后：作品立即出现在 C 端「作品广场」，其他用户可见可点赞/收藏/评论，同时保留在【已通过】；<br />
+                  驳回后：仅作者可见，并在作品详情展示驳回原因，可在【已驳回】查看；两种结果都通知作者。
                 </span>
               </el-form-item>
             </el-form>
@@ -199,7 +206,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   auditWork,
@@ -216,18 +223,29 @@ const rows = ref([])
 const total = ref(0)
 const loading = ref(false)
 const missed = ref(false)
-const options = ref({ statuses: [], workTypes: [], pendingCount: 0, passedCount: 0, rejectedCount: 0 })
-
-/**
- * 状态筛选项优先用后端返回（含数量），接口不可用时退回本地常量，保证页面可查
- */
-const statusOptions = computed(() => {
-  const list = options.value.statuses || []
-  const local = WORK_STATUS_OPTIONS.filter((o) => list.some((s) => s.code === o.value))
-  return local.length ? local : WORK_STATUS_OPTIONS
+const options = ref({
+  statuses: [],
+  workTypes: [],
+  statusCounts: {},
+  totalCount: 0,
+  pendingCount: 0,
+  passedCount: 0,
+  rejectedCount: 0,
+  offCount: 0
 })
 
-const query = reactive({ pageNum: 1, pageSize: 10, status: 'PENDING', workType: '', keyword: '' })
+/**
+ * 状态档位：固定四档（待审/已通过/已驳回/已下架），数量取后端 statusCounts，取不到显示 0
+ */
+const workStatusOptions = WORK_STATUS_OPTIONS
+
+function statusCount(code) {
+  const counts = options.value.statusCounts || {}
+  return counts[code] ?? 0
+}
+
+/** 列表默认「全部」（ALL 只是前端 tab 值，请求时转成空串 = 后端不过滤状态） */
+const query = reactive({ pageNum: 1, pageSize: 10, status: 'ALL', workType: '', keyword: '' })
 
 const drawer = ref(false)
 const detailLoading = ref(false)
@@ -238,7 +256,7 @@ const form = reactive({ approved: true, remark: '' })
 async function load() {
   loading.value = true
   try {
-    const res = await pageWork({ ...query })
+    const res = await pageWork({ ...query, status: query.status === 'ALL' ? '' : query.status })
     rows.value = res.list || []
     total.value = res.total || 0
     missed.value = false
@@ -257,7 +275,7 @@ function search(pageNum = 1) {
 }
 
 function reset() {
-  query.status = 'PENDING'
+  query.status = 'ALL'
   query.workType = ''
   query.keyword = ''
   search(1)
@@ -313,9 +331,12 @@ async function submit() {
       approved: form.approved,
       remark: form.approved ? '' : form.remark.trim()
     })
-    ElMessage.success(`审核完成：${res.statusText}${res.notified ? '，已通知作者' : ''}`)
+    const statusText = res.statusText || (form.approved ? '已通过' : '已驳回')
+    // 审核成功后：明确告知结果去哪个 tab，并自动切过去 —— 避免「审核完作品从列表消失」的困惑
+    ElMessage.success(`审核完成：${statusText}，可在【${statusText}】查看${res.notified ? '，已通知作者' : ''}`)
     drawer.value = false
-    load()
+    query.status = res.status || query.status
+    search(1)
     loadOptions()
   } catch (e) {
     // 拦截器已提示
@@ -331,6 +352,10 @@ onMounted(() => {
 </script>
 
 <style scoped lang="scss">
+.status-tabs {
+  margin-bottom: 6px;
+}
+
 .filter {
   margin-bottom: 4px;
 }
