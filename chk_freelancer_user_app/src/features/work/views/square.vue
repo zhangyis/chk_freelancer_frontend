@@ -67,6 +67,9 @@
               <img v-if="w.authorAvatar" :src="w.authorAvatar" alt="" class="sq-avatar" />
               <van-icon v-else name="user-o" class="sq-avatar ph" />
               <span class="sq-name">{{ w.authorName || '创作者' }}</span>
+              <span v-if="w.authorLevelText" class="sq-level" :class="'lv-' + (w.authorLevel || '').toLowerCase()">
+                {{ w.authorLevelText }}
+              </span>
             </div>
             <div class="sq-meta">
               <span><van-icon name="good-job-o" /> {{ w.likeCount || 0 }}</span>
@@ -316,6 +319,31 @@ onMounted(load)
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    /* O2：作者等级徽章（金牌金 / 白银银 / 青铜铜） */
+    .sq-level {
+      flex-shrink: 0;
+      font-size: 9.5px;
+      line-height: 1;
+      padding: 2px 4px;
+      border-radius: 4px;
+      border: 0.5px solid currentColor;
+
+      &.lv-gold {
+        color: #b8860b;
+        background: rgba(255, 215, 0, 0.14);
+      }
+
+      &.lv-silver {
+        color: #6b7a8f;
+        background: rgba(160, 174, 192, 0.16);
+      }
+
+      &.lv-bronze {
+        color: #a9713f;
+        background: rgba(205, 133, 63, 0.12);
+      }
     }
   }
 
