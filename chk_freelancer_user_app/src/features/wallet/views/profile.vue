@@ -40,6 +40,8 @@
 
     <van-cell-group inset>
       <van-cell title="钱包与结算单" is-link @click="view = 'wallet'" />
+      <van-cell title="消息中心" is-link to="/notifications" :value="unreadText" />
+      <van-cell title="我的举报" is-link to="/notifications?tab=1" />
       <van-cell title="实名认证" is-link :value="realNameText" />
       <van-cell title="我的申请" is-link to="/orders" />
       <van-cell title="争议与申诉" is-link />
@@ -58,10 +60,26 @@ import { removeToken } from '@/utils/auth'
 import WalletView from '@/features/wallet/views/index.vue'
 import ProfileEdit from '@/features/profile/views/edit.vue'
 import { getProfileInfo } from '@/features/profile/api'
+import { getUnreadCount } from '@/features/notification/api'
 
 const router = useRouter()
 const view = ref('profile')
 const profile = ref({})
+const unread = ref(0)
+
+/**
+ * 未读通知数（U3）：消息中心的角标；接口失败不影响页面其它内容
+ */
+const unreadText = computed(() => (unread.value > 0 ? `${unread.value} 条未读` : ''))
+
+async function loadUnread() {
+  try {
+    const res = await getUnreadCount()
+    unread.value = Number(res?.unreadCount || 0)
+  } catch (e) {
+    unread.value = 0
+  }
+}
 
 const avatarChar = computed(() => {
   const n = profile.value.nickname || '接单人'
@@ -92,6 +110,7 @@ async function loadProfile() {
 }
 
 loadProfile()
+loadUnread()
 
 function logout() {
   removeToken()

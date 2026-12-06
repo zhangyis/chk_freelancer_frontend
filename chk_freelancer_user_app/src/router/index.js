@@ -11,6 +11,11 @@ const routes = [
   { path: '/hall', component: () => import('@/features/demand/views/hall.vue'), meta: { title: '派单大厅' } },
   { path: '/orders', component: () => import('@/features/order/views/index.vue'), meta: { title: '我的订单' } },
   { path: '/works', component: () => import('@/features/order/views/works.vue'), meta: { title: '我的作品' } },
+  {
+    path: '/notifications',
+    component: () => import('@/features/notification/views/index.vue'),
+    meta: { title: '消息中心' }
+  },
   { path: '/profile', component: () => import('@/features/wallet/views/profile.vue'), meta: { title: '我的' } }
 ]
 

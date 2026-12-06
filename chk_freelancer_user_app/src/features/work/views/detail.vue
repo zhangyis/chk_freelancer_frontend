@@ -4,6 +4,9 @@
       <template v-if="data.mine" #right>
         <span class="edit" @click="$emit('edit', data.id)">编辑</span>
       </template>
+      <template v-else-if="data.id" #right>
+        <span class="report-link" @click="showReport = true">举报</span>
+      </template>
     </van-nav-bar>
 
     <div v-if="loading" class="empty-wrap">
@@ -88,6 +91,9 @@
         <van-button block round plain type="danger" :loading="removing" @click="remove">删除作品</van-button>
       </div>
     </template>
+
+    <!-- U3 举报：他人作品可举报，作者本人不显示入口 -->
+    <ReportDialog v-model:show="showReport" target-type="WORK" :target-id="data.id" />
   </div>
 </template>
 
@@ -96,6 +102,7 @@ import { computed, onMounted, ref } from 'vue'
 import { showConfirmDialog, showImagePreview, showSuccessToast } from 'vant'
 import { deleteWork, getWorkDetail } from '@/features/work/api'
 import WorkInteraction from '@/features/work/components/work-interaction.vue'
+import ReportDialog from '@/features/report/components/report-dialog.vue'
 import { datetime } from '@/shared/format'
 
 const props = defineProps({
@@ -107,6 +114,7 @@ const loading = ref(false)
 const removing = ref(false)
 const error = ref(false)
 const data = ref({})
+const showReport = ref(false)
 
 const images = computed(() =>
   (data.value.assets || []).filter((a) => a.assetType === 'IMAGE' && a.url)
@@ -172,6 +180,11 @@ onMounted(load)
 .edit {
   font-size: 14px;
   color: #5b4be8;
+}
+
+.report-link {
+  font-size: 14px;
+  color: #969799;
 }
 
 .media {

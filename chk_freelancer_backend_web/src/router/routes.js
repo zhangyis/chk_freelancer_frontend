@@ -16,7 +16,7 @@ export const menuRoutes = [
       { path: '/audit/work', meta: { title: '作品审核', icon: 'Picture' }, component: () => import('@/features/error/views/Placeholder.vue') },
       { path: '/audit/demand', meta: { title: '需求审核', icon: 'Document' }, component: () => import('@/features/demand/views/list.vue') },
       { path: '/audit/ip', meta: { title: 'IP 授权核验', icon: 'Key' }, component: () => import('@/features/error/views/Placeholder.vue') },
-      { path: '/audit/report', meta: { title: '举报处理', icon: 'Warning' }, component: () => import('@/features/error/views/Placeholder.vue') }
+      { path: '/audit/report', meta: { title: '举报处理', icon: 'Warning' }, component: () => import('@/features/report/views/list.vue') }
     ]
   },
   {
