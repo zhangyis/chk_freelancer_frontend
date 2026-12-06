@@ -71,6 +71,19 @@
         </div>
       </div>
 
+      <!-- U2 互动：点赞 / 收藏 / 评论（作者本人只读计数，不可自赞） -->
+      <WorkInteraction
+        v-if="data.id"
+        :work-id="data.id"
+        :mine="!!data.mine"
+        :can-interact="!!data.canInteract"
+        :liked="!!data.liked"
+        :collected="!!data.collected"
+        :like-count="data.likeCount || 0"
+        :collect-count="data.collectCount || 0"
+        :comment-count="data.commentCount || 0"
+      />
+
       <div v-if="data.mine" class="footer">
         <van-button block round plain type="danger" :loading="removing" @click="remove">删除作品</van-button>
       </div>
@@ -82,6 +95,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { showConfirmDialog, showImagePreview, showSuccessToast } from 'vant'
 import { deleteWork, getWorkDetail } from '@/features/work/api'
+import WorkInteraction from '@/features/work/components/work-interaction.vue'
 import { datetime } from '@/shared/format'
 
 const props = defineProps({

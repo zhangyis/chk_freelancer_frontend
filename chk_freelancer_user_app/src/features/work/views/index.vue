@@ -80,6 +80,9 @@
             <div class="wc-meta">
               <span v-if="w.assetCount">{{ w.assetCount }} 个素材</span>
               <span>{{ w.viewCount || 0 }} 次浏览</span>
+              <span>{{ w.likeCount || 0 }} 赞</span>
+              <span>{{ w.collectCount || 0 }} 藏</span>
+              <span>{{ w.commentCount || 0 }} 评</span>
               <span>{{ datetime(w.createdTime) }}</span>
             </div>
           </div>
