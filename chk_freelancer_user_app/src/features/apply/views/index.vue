@@ -351,8 +351,9 @@ async function onSubmit() {
 <style scoped lang="scss">
 .apply-page {
   min-height: 100vh;
-  padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
-  background: #f7f8fa;
+  /* 底部提交条 + Tabbar 双预留 */
+  padding-bottom: calc(158px + env(safe-area-inset-bottom, 0px));
+  background: var(--fl-bg);
 }
 
 .apply-body {
@@ -381,11 +382,23 @@ async function onSubmit() {
 }
 
 .sec-title {
-  font-size: 13.5px;
+  position: relative;
+  font-size: 15px;
   font-weight: 600;
+  letter-spacing: -0.2px;
   margin-bottom: 12px;
-  padding-left: 8px;
-  border-left: 3px solid #5b4be8;
+  padding-left: 9px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 3px;
+    bottom: 3px;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--fl-grad-cta);
+  }
 }
 
 /* ==================== O9：平台参考价 ==================== */
@@ -658,14 +671,168 @@ async function onSubmit() {
   }
 }
 
+/* 底部提交条：停在 Tabbar 上方，不遮挡底部导航 */
 .apply-bar {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
-  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-  background: #fff;
-  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.04);
-  z-index: 10;
+  bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+  padding: 10px var(--fl-gutter);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: saturate(180%) blur(14px);
+  border-top: 0.5px solid rgba(24, 24, 39, 0.06);
+  box-shadow: 0 -8px 24px rgba(40, 30, 90, 0.06);
+  z-index: 20;
+
+  :deep(.van-button) {
+    height: 44px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+}
+/* ==================== O5 视觉层：报价页 ==================== */
+.d-head .d-title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+}
+
+.d-head .d-no {
+  font-size: 10px;
+  color: #b9b9c7;
+}
+
+.d-hint {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--fl-soft);
+  color: var(--fl-brand);
+  font-size: 11px;
+}
+
+.ref-card {
+  background: linear-gradient(140deg, #fbfaff 0%, #fff 48%, #f7f2ff 100%);
+  border: 0.5px solid rgba(106, 92, 255, 0.14);
+}
+
+.ref-row {
+  border-bottom-color: #f0edfb;
+
+  .rl {
+    color: var(--fl-brand);
+  }
+
+  .ra {
+    color: var(--fl-ink);
+  }
+}
+
+.ref-total {
+  background: #f3f0ff;
+
+  b {
+    font-size: 20px;
+    color: var(--fl-brand);
+    letter-spacing: -0.4px;
+  }
+}
+
+.ref-sub {
+  font-size: 11px;
+  color: var(--fl-ink-3);
+}
+
+.ref-note {
+  font-size: 10.5px;
+  color: #b9b9c7;
+}
+
+.quote-row {
+  border-bottom-color: #f7f7fc;
+
+  .qr-label {
+    width: 70px;
+    font-size: 13.5px;
+  }
+
+  .qr-need {
+    font-size: 11px;
+    color: var(--fl-ink-3);
+  }
+
+  .qr-ref {
+    color: var(--fl-brand);
+  }
+
+  .qr-price {
+    padding: 8px 0 0;
+
+    :deep(.van-cell) {
+      padding: 8px 10px;
+      background: #f7f7fb;
+      border-radius: 10px;
+    }
+
+    :deep(.van-field__label) {
+      font-size: 12px;
+      color: var(--fl-ink-2);
+    }
+  }
+}
+
+.calc {
+  margin-top: 14px;
+  background: #f7f6ff;
+  border-radius: 12px;
+  padding: 11px 12px;
+
+  .calc-val {
+    font-size: 20px;
+    letter-spacing: -0.4px;
+    color: var(--fl-danger);
+  }
+}
+
+.calc-tip {
+  font-size: 10.5px;
+  color: var(--fl-ink-3);
+}
+
+.cmp {
+  background: #f7f7fb;
+  border-radius: 12px;
+
+  &.in .cmp-label {
+    color: #0e9f5b;
+  }
+
+  &.under .cmp-label {
+    color: #c47a12;
+  }
+
+  &.over .cmp-label {
+    color: var(--fl-danger);
+  }
+
+  .cmp-bar .pin {
+    border-color: var(--fl-brand);
+    box-shadow: 0 2px 6px rgba(106, 92, 255, 0.35);
+  }
+}
+
+.dev-warn {
+  background: #fff7e8;
+  border-radius: 10px;
+  color: #c47a12;
+}
+
+.tip-card {
+  margin: 0 var(--fl-gutter);
+  background: #fff8eb;
+  border-radius: 12px;
+  color: #c47a12;
+  font-size: 11px;
 }
 </style>

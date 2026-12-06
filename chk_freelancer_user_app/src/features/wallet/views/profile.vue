@@ -5,25 +5,44 @@
   <!-- 资料编辑子页（B14）：保存后回到我的页并即时刷新 -->
   <ProfileEdit v-else-if="view === 'edit'" @back="view = 'profile'" @saved="loadProfile" />
 
-  <div v-else>
-    <div class="profile-head" @click="view = 'edit'">
-      <img v-if="profile.avatar" class="avatar" :src="profile.avatar" />
-      <div v-else class="avatar">{{ avatarChar }}</div>
-      <div class="info">
-        <div class="name">{{ profile.nickname || '接单人' }}</div>
-        <div class="tags">
-          <span class="lv">{{ profile.levelText || '青铜' }}</span>
-          <span>{{ styleText }}</span>
+  <div v-else class="profile-page">
+    <header class="pf-head" @click="view = 'edit'">
+      <i class="orb orb-a" aria-hidden="true"></i>
+      <i class="orb orb-b" aria-hidden="true"></i>
+
+      <div class="pf-top">
+        <div class="avatar-ring">
+          <img v-if="profile.avatar" class="avatar" :src="profile.avatar" alt="" />
+          <div v-else class="avatar">{{ avatarChar }}</div>
+        </div>
+
+        <div class="pf-info">
+          <div class="pf-name-row">
+            <h1 class="name">{{ profile.nickname || '接单人' }}</h1>
+            <van-icon name="arrow" class="head-arrow" />
+          </div>
+          <div class="pf-tags">
+            <span class="lv">{{ profile.levelText || '青铜' }}</span>
+            <span class="style-text">{{ styleText }}</span>
+          </div>
         </div>
       </div>
-      <van-icon name="arrow" class="head-arrow" />
-    </div>
 
-    <div class="credit card" @click="gotoCredit">
+      <div class="pf-hint">点击头像或昵称，完善资料与擅长题材</div>
+    </header>
+
+    <section class="credit card" @click="gotoCredit">
       <div class="credit-title">
-        <span>信誉</span>
-        <span class="credit-score">信誉分 {{ profile.creditScore ?? '—' }}<van-icon name="arrow" /></span>
+        <span class="ct-left">
+          <van-icon name="medal-o" />
+          信誉表现
+        </span>
+        <span class="credit-score">
+          信誉分 {{ profile.creditScore ?? '—' }}
+          <van-icon name="arrow" />
+        </span>
       </div>
+
       <div class="credit-row">
         <div class="item">
           <div class="v">{{ fmtRate(profile.firstPassRate) }}</div>
@@ -38,21 +57,64 @@
           <div class="k">完成单</div>
         </div>
       </div>
+
       <div class="credit-tip">信誉分影响等级展示与接单资格，点击查看明细与规则</div>
-    </div>
+    </section>
 
-    <van-cell-group inset>
-      <van-cell title="钱包与结算单" is-link @click="view = 'wallet'" />
-      <van-cell title="信誉分与流水" is-link to="/credit" :value="`${profile.creditScore ?? '—'} 分`" />
-      <van-cell title="消息中心" is-link to="/notifications" :value="unreadText" />
-      <van-cell title="我的举报" is-link to="/notifications?tab=1" />
-      <van-cell title="实名认证" is-link :value="realNameText" />
-      <van-cell title="我的申请" is-link to="/orders" />
-      <van-cell title="争议与申诉" is-link to="/appeals" />
-    </van-cell-group>
+    <div class="group-label">账户</div>
+    <nav class="menu card">
+      <button type="button" class="menu-item" @click="view = 'wallet'">
+        <span class="mi-ico i-wallet"><van-icon name="balance-o" /></span>
+        <span class="mi-label">钱包与结算单</span>
+        <span class="mi-value"></span>
+        <van-icon name="arrow" class="mi-arrow" />
+      </button>
 
-    <div style="padding: 16px">
-      <van-button block round @click="logout">退出登录</van-button>
+      <button type="button" class="menu-item" @click="go('/credit')">
+        <span class="mi-ico i-credit"><van-icon name="chart-trending-o" /></span>
+        <span class="mi-label">信誉分与流水</span>
+        <span class="mi-value">{{ profile.creditScore ?? '—' }} 分</span>
+        <van-icon name="arrow" class="mi-arrow" />
+      </button>
+
+      <button type="button" class="menu-item" @click="go('/notifications')">
+        <span class="mi-ico i-bell"><van-icon name="bell" /></span>
+        <span class="mi-label">消息中心</span>
+        <span class="mi-value" :class="{ hot: unread > 0 }">{{ unreadText }}</span>
+        <van-icon name="arrow" class="mi-arrow" />
+      </button>
+    </nav>
+
+    <div class="group-label">服务</div>
+    <nav class="menu card">
+      <button type="button" class="menu-item" @click="go('/notifications?tab=1')">
+        <span class="mi-ico i-report"><van-icon name="warning-o" /></span>
+        <span class="mi-label">我的举报</span>
+        <van-icon name="arrow" class="mi-arrow" />
+      </button>
+
+      <button type="button" class="menu-item" @click="go('/orders')">
+        <span class="mi-ico i-apply"><van-icon name="orders-o" /></span>
+        <span class="mi-label">我的申请</span>
+        <van-icon name="arrow" class="mi-arrow" />
+      </button>
+
+      <button type="button" class="menu-item" @click="go('/appeals')">
+        <span class="mi-ico i-appeal"><van-icon name="shield-o" /></span>
+        <span class="mi-label">争议与申诉</span>
+        <van-icon name="arrow" class="mi-arrow" />
+      </button>
+
+      <button type="button" class="menu-item" @click="noop">
+        <span class="mi-ico i-id"><van-icon name="idcard" /></span>
+        <span class="mi-label">实名认证</span>
+        <span class="mi-value">{{ realNameText }}</span>
+        <van-icon name="arrow" class="mi-arrow" />
+      </button>
+    </nav>
+
+    <div class="logout-wrap">
+      <button type="button" class="logout" @click="logout">退出登录</button>
     </div>
   </div>
 </template>
@@ -116,6 +178,13 @@ async function loadProfile() {
 loadProfile()
 loadUnread()
 
+function go(path) {
+  router.push(path)
+}
+
+/** 实名认证暂无独立页面（原 van-cell 无跳转），保留同样的无操作语义 */
+function noop() {}
+
 function logout() {
   removeToken()
   router.replace('/login')
@@ -128,103 +197,326 @@ function gotoCredit() {
 </script>
 
 <style scoped lang="scss">
-.profile-head {
-  background: linear-gradient(150deg, #5b4be8, #7a6bff);
-  padding: 26px 18px 22px;
+.profile-page {
+  padding-bottom: 12px;
+}
+
+/* ---------------------------------------------------------------- 头部 */
+.pf-head {
+  position: relative;
+  overflow: hidden;
+  padding: 26px var(--fl-gutter) 44px;
   color: #fff;
-  display: flex;
-  gap: 12px;
-  align-items: center;
+  background: var(--fl-grad);
+  border-radius: 0 0 28px 28px;
+  box-shadow: 0 12px 30px rgba(106, 92, 255, 0.22);
   cursor: pointer;
 
-  .avatar {
-    width: 52px;
-    height: 52px;
+  .orb {
+    position: absolute;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.24);
-    display: grid;
-    place-items: center;
-    font-size: 18px;
-    font-weight: 600;
-    object-fit: cover;
-    flex-shrink: 0;
-  }
+    pointer-events: none;
 
-  .name {
-    font-size: 17px;
-    font-weight: 600;
-  }
+    &.orb-a {
+      width: 190px;
+      height: 190px;
+      right: -70px;
+      top: -90px;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0));
+    }
 
-  .tags {
-    font-size: 11.5px;
-    opacity: 0.82;
-    margin-top: 5px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-
-    .lv {
-      background: rgba(255, 255, 255, 0.22);
-      border-radius: 3px;
-      padding: 1px 6px;
+    &.orb-b {
+      width: 150px;
+      height: 150px;
+      left: -60px;
+      bottom: -80px;
+      background: radial-gradient(circle, rgba(255, 205, 255, 0.28), rgba(255, 255, 255, 0));
     }
   }
 
-  .head-arrow {
-    margin-left: auto;
-    opacity: 0.8;
+  .pf-top {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .avatar-ring {
+    width: 68px;
+    height: 68px;
+    flex-shrink: 0;
+    padding: 3px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.28);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+
+    .avatar {
+      width: 62px;
+      height: 62px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.22);
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+      font-weight: 600;
+      object-fit: cover;
+    }
+  }
+
+  .pf-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .pf-name-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+
+    .name {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.4px;
+      line-height: 1.25;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .head-arrow {
+      font-size: 14px;
+      opacity: 0.7;
+    }
+  }
+
+  .pf-tags {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 7px;
+    min-width: 0;
+
+    .lv {
+      flex-shrink: 0;
+      font-size: 10.5px;
+      line-height: 1.5;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #ffe3a1, #ffc766);
+      color: #7a5410;
+      font-weight: 600;
+    }
+
+    .style-text {
+      font-size: 11.5px;
+      color: rgba(255, 255, 255, 0.82);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  .pf-hint {
+    position: relative;
+    margin-top: 16px;
+    font-size: 10.5px;
+    color: rgba(255, 255, 255, 0.62);
   }
 }
 
+/* ---------------------------------------------------------------- 信誉卡 */
 .credit {
-  margin-top: -12px;
+  position: relative;
+  margin-top: -28px;
+  padding: 16px;
+  border-radius: var(--fl-r-lg);
+  box-shadow: var(--fl-shadow);
+  cursor: pointer;
 
   .credit-title {
-    font-size: 12.5px;
-    font-weight: 600;
-    margin-bottom: 10px;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
+
+    .ct-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 13.5px;
+      font-weight: 600;
+
+      .van-icon {
+        color: var(--fl-brand);
+        font-size: 16px;
+      }
+    }
 
     .credit-score {
-      font-size: 11.5px;
-      font-weight: 500;
-      color: #5b4be8;
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 2px;
+      font-size: 11.5px;
+      color: var(--fl-ink-3);
+
+      .van-icon {
+        font-size: 11px;
+      }
     }
   }
 
   .credit-row {
     display: flex;
     gap: 8px;
+    margin-top: 12px;
 
     .item {
       flex: 1;
-      background: #f7f8fa;
-      border-radius: 7px;
-      padding: 8px 0;
+      background: var(--fl-soft-2);
+      border-radius: 12px;
+      padding: 10px 0;
       text-align: center;
 
       .v {
-        font-size: 15px;
-        font-weight: 600;
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: -0.3px;
+        color: var(--fl-ink);
+        font-variant-numeric: tabular-nums;
       }
 
       .k {
-        font-size: 10.5px;
-        color: #969799;
+        font-size: 10px;
+        color: var(--fl-ink-3);
         margin-top: 2px;
+      }
+
+      &:first-child .v {
+        color: var(--fl-brand);
       }
     }
   }
 
   .credit-tip {
-    font-size: 10.5px;
-    color: #969799;
-    margin-top: 8px;
+    font-size: 10px;
+    color: var(--fl-ink-3);
+    margin-top: 10px;
+  }
+}
+
+/* ---------------------------------------------------------------- 菜单 */
+.group-label {
+  padding: 12px var(--fl-gutter) 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fl-ink-3);
+  letter-spacing: 0.3px;
+}
+
+.menu {
+  padding: 2px 14px;
+  border-radius: var(--fl-r);
+
+  .menu-item {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    padding: 13px 0;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    font-family: inherit;
+
+    & + .menu-item {
+      border-top: 1px solid var(--fl-line);
+    }
+
+    &:active {
+      opacity: 0.7;
+    }
+
+    .mi-ico {
+      width: 30px;
+      height: 30px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      border-radius: 9px;
+      font-size: 16px;
+
+      &.i-wallet {
+        color: #6a5cff;
+        background: #efecff;
+      }
+
+      &.i-credit {
+        color: #e07b1a;
+        background: #fff3e4;
+      }
+
+      &.i-bell {
+        color: #2f8bff;
+        background: #e9f3ff;
+      }
+
+      &.i-report {
+        color: #ff6a3d;
+        background: #ffeee8;
+      }
+
+      &.i-apply {
+        color: #0e9f5b;
+        background: #e9f8f0;
+      }
+
+      &.i-appeal {
+        color: #7a6bd8;
+        background: #f2efff;
+      }
+
+      &.i-id {
+        color: #4a8f9c;
+        background: #e9f7f9;
+      }
+    }
+
+    .mi-label {
+      flex: 1;
+      min-width: 0;
+      font-size: 14px;
+      color: var(--fl-ink);
+    }
+
+    .mi-value {
+      font-size: 12px;
+      color: var(--fl-ink-3);
+
+      &.hot {
+        color: var(--fl-danger);
+        font-weight: 500;
+      }
+    }
+
+    .mi-arrow {
+      font-size: 13px;
+      color: #c8c8d6;
+    }
+  }
+}
+
+.logout-wrap {
+  padding: 20px var(--fl-gutter) 8px;
+  text-align: center;
+
+  .logout {
+    border: 0;
+    background: transparent;
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--fl-ink-3);
+    padding: 8px 18px;
   }
 }
 </style>

@@ -8,30 +8,34 @@
 
     <!-- 大厅列表 -->
     <div v-else>
-      <div class="hero">
-        <div class="row">
-          <div>
-            <div class="hi">派单大厅</div>
-            <div class="sub">按画风和镜头配比筛选，3 秒判断能不能接</div>
+      <header class="hall-hero">
+        <i class="orb orb-a" aria-hidden="true"></i>
+        <i class="orb orb-b" aria-hidden="true"></i>
+
+        <div class="hero-top">
+          <div class="hero-kicker">
+            <span class="kicker-dot"></span>
+            接单大厅
           </div>
-          <van-icon name="bell" size="20" color="#fff" />
+          <h1 class="hero-title">今天，接点好活</h1>
+          <p class="hero-sub">按画风与镜头配比筛选，3 秒判断能不能接</p>
         </div>
 
-        <div class="stats">
+        <div class="hero-stats">
           <div class="stat">
-            <div class="v">{{ total }}</div>
-            <div class="k">可接单量</div>
+            <b>{{ total }}</b>
+            <span>可接单量</span>
           </div>
           <div class="stat">
-            <div class="v">{{ sumApply }}</div>
-            <div class="k">累计投递</div>
+            <b>{{ sumApply }}</b>
+            <span>累计投递</span>
           </div>
           <div class="stat">
-            <div class="v">{{ pages }}</div>
-            <div class="k">可翻页数</div>
+            <b>{{ pages }}</b>
+            <span>可翻页数</span>
           </div>
         </div>
-      </div>
+      </header>
 
       <div class="filters">
         <van-dropdown-menu>
@@ -42,8 +46,13 @@
       </div>
 
       <!-- 四态：loading -->
-      <div v-if="loading" class="empty-wrap">
-        <van-skeleton title :row="3" v-for="n in 3" :key="n" class="sk" />
+      <div v-if="loading" class="sk-list">
+        <div v-for="n in 3" :key="n" class="sk-card">
+          <i class="sk-line w40"></i>
+          <i class="sk-line w90"></i>
+          <i class="sk-line w60"></i>
+          <i class="sk-block"></i>
+        </div>
       </div>
 
       <!-- 四态：error -->
@@ -55,41 +64,51 @@
 
       <!-- 四态：empty -->
       <div v-else-if="list.length === 0" class="empty-wrap">
-        <van-empty image="search" description="暂无可接单需求">
-          <div class="hint">
-            <p>换个筛选条件试试，或稍后再来 —— 新需求会持续上架。</p>
-          </div>
+        <van-empty image="search" description="暂无可接的需求">
+          <div class="hint">换个筛选条件试试，或稍后再来 —— 新需求会持续上架。</div>
         </van-empty>
       </div>
 
       <!-- 四态：normal -->
       <div v-else class="list">
-        <div v-for="d in list" :key="d.id" class="card demand-card" @click="openDetail(d)">
+        <article
+          v-for="(d, i) in list"
+          :key="d.id"
+          class="card demand-card fl-press fl-rise"
+          :style="{ animationDelay: Math.min(i, 6) * 40 + 'ms' }"
+          @click="openDetail(d)"
+        >
           <div class="dc-head">
-            <div class="dc-title">{{ d.title }}</div>
+            <div class="dc-title-wrap">
+              <h3 class="dc-title">{{ d.title }}</h3>
+              <span v-if="d.demandNo" class="dc-no">{{ d.demandNo }}</span>
+            </div>
             <span class="dc-status">{{ d.status ? demandStatusText(d.status) : '招募中' }}</span>
           </div>
 
           <div class="dc-meta">
-            <span class="tag">{{ deliverTypeText(d) }}</span>
-            <span v-if="d.theme" class="tag">{{ d.theme }}</span>
-            <span v-if="d.style" class="tag">{{ d.style }}</span>
-          </div>
-
-          <!-- 决策信息：需求方认证 + IP 授权 -->
-          <div class="dc-trust">
-            <span v-if="d.enterpriseVerified" class="badge ok">
-              <van-icon name="passed" /> {{ enterpriseText(d) }}
-            </span>
-            <span v-else class="badge warn">需求方未认证</span>
-            <span v-if="d.ipAuthorized" class="badge ok">IP 已授权</span>
+            <span class="pill brand">{{ deliverTypeText(d) }}</span>
+            <span v-if="d.theme" class="pill">{{ d.theme }}</span>
+            <span v-if="d.style" class="pill">{{ d.style }}</span>
           </div>
 
           <div class="dc-shots">
-            <span class="shot-total">{{ d.shotTotal }} 镜</span>
-            <span class="shot-seg">A {{ d.shotA }}</span>
-            <span class="shot-seg">B {{ d.shotB }}</span>
-            <span class="shot-seg">C {{ d.shotC }}</span>
+            <div class="shot total">
+              <b>{{ d.shotTotal }}</b>
+              <span>总镜头</span>
+            </div>
+            <div class="shot">
+              <b>{{ d.shotA }}</b>
+              <span>A 级</span>
+            </div>
+            <div class="shot">
+              <b>{{ d.shotB }}</b>
+              <span>B 级</span>
+            </div>
+            <div class="shot">
+              <b>{{ d.shotC }}</b>
+              <span>C 级</span>
+            </div>
           </div>
 
           <div v-if="d.deliverSummary" class="dc-deliver">
@@ -97,17 +116,33 @@
             <span class="dc-deliver-v">{{ d.deliverSummary }}</span>
           </div>
 
-          <div class="dc-foot">
-            <div class="budget">{{ money(d.budgetMin) }} – {{ money(d.budgetMax) }}</div>
-            <div class="dc-sub">交期 {{ d.deliveryDays }} 天 · {{ d.competitorCount || 0 }} 人竞争</div>
+          <div class="dc-budget">
+            <div class="budget-main">
+              <span class="budget-label">预算</span>
+              <span class="budget-num">{{ priceShort(d.budgetMin) }}</span>
+              <span class="budget-dash">–</span>
+              <span class="budget-num">{{ priceShort(d.budgetMax) }}</span>
+            </div>
+            <div class="budget-side">
+              <span>交期 {{ d.deliveryDays }} 天</span>
+              <span class="dot-sep">·</span>
+              <span>{{ d.competitorCount || 0 }} 人竞争</span>
+            </div>
           </div>
 
-          <div class="dc-deadline" :class="{ urgent: isUrgent(d) }">
-            <van-icon name="clock-o" />
-            <span class="dl-text">{{ countdownText(d) }}</span>
-            <span v-if="d.deadline" class="dl-time">截止 {{ datetime(d.deadline) }}</span>
+          <div class="dc-foot">
+            <span v-if="d.enterpriseVerified" class="pill ok">
+              <van-icon name="passed" /> {{ enterpriseText(d) }}
+            </span>
+            <span v-else class="pill warn">需求方未认证</span>
+            <span v-if="d.ipAuthorized" class="pill ok">IP 已授权</span>
+
+            <span class="dc-deadline" :class="{ urgent: isUrgent(d) }">
+              <van-icon name="clock-o" />
+              <span class="dl-text">{{ countdownText(d) }}</span>
+            </span>
           </div>
-        </div>
+        </article>
 
         <div class="more">
           <van-button v-if="pageNum < pages" block plain type="primary" round :loading="loadingMore" @click="loadMore">
@@ -142,6 +177,11 @@ const pages = computed(() => Math.ceil(total.value / pageSize))
 const sumApply = computed(() => list.value.reduce((s, d) => s + (d.applyCount || 0), 0))
 
 const typeOptions = ref([{ text: '全部交付类型', value: '' }])
+
+/** 金额展示去掉“.00”，卡片里大号数字更干净（口径仍与 money() 一致） */
+function priceShort(v) {
+  return money(v).replace(/\.00$/, '')
+}
 
 // 交付类型下拉来自后端选项接口（O6）：与 B 端发布需求同一份枚举，页面不写死中文数组，
 // 运营改枚举后两端同时生效；接口异常时只保留「全部交付类型」，不影响大厅主流程
@@ -317,128 +357,222 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
-.hero {
-  background: linear-gradient(150deg, #5b4be8, #7a6bff);
-  padding: 18px 18px 16px;
+/* ---------------------------------------------------------------- 头部 */
+.hall-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 22px var(--fl-gutter) 18px;
   color: #fff;
-  border-radius: 0 0 16px 16px;
+  background: var(--fl-grad);
+  border-radius: 0 0 26px 26px;
+  box-shadow: 0 12px 30px rgba(106, 92, 255, 0.22);
 
-  .row {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
+  .orb {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    filter: blur(2px);
+
+    &.orb-a {
+      width: 180px;
+      height: 180px;
+      right: -60px;
+      top: -80px;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0));
+    }
+
+    &.orb-b {
+      width: 140px;
+      height: 140px;
+      left: -50px;
+      bottom: -70px;
+      background: radial-gradient(circle, rgba(255, 210, 255, 0.28), rgba(255, 255, 255, 0));
+    }
   }
 
-  .hi {
-    font-size: 19px;
-    font-weight: 600;
+  .hero-top {
+    position: relative;
   }
 
-  .sub {
+  .hero-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     font-size: 11.5px;
-    opacity: 0.78;
-    margin-top: 4px;
+    letter-spacing: 0.4px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    border: 0.5px solid rgba(255, 255, 255, 0.24);
+
+    .kicker-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #b8ffe4;
+      box-shadow: 0 0 0 3px rgba(184, 255, 228, 0.18);
+    }
   }
 
-  .stats {
+  .hero-title {
+    margin: 12px 0 0;
+    font-size: clamp(24px, 6.6vw, 28px);
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: -0.6px;
+  }
+
+  .hero-sub {
+    margin: 7px 0 0;
+    font-size: 12px;
+    line-height: 1.6;
+    color: rgba(255, 255, 255, 0.8);
+  }
+
+  .hero-stats {
+    position: relative;
     display: flex;
-    gap: 10px;
-    margin-top: 16px;
+    margin-top: 18px;
+    padding: 12px 4px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.13);
+    border: 0.5px solid rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(6px);
 
     .stat {
       flex: 1;
-      background: rgba(255, 255, 255, 0.14);
-      border-radius: 8px;
-      padding: 8px 10px;
+      text-align: center;
+      position: relative;
 
-      .v {
-        font-size: 17px;
-        font-weight: 600;
+      & + .stat::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 0.5px;
+        height: 22px;
+        background: rgba(255, 255, 255, 0.24);
       }
 
-      .k {
-        font-size: 10.5px;
-        opacity: 0.78;
+      b {
+        display: block;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.3px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      span {
+        display: block;
         margin-top: 2px;
+        font-size: 10.5px;
+        color: rgba(255, 255, 255, 0.76);
       }
     }
   }
 }
 
+/* ---------------------------------------------------------------- 筛选 */
 .filters {
-  margin: 10px 12px 0;
-  border-radius: 8px;
+  margin: 14px var(--fl-gutter) 2px;
+  border-radius: var(--fl-r);
   overflow: hidden;
+  background: #fff;
+  box-shadow: var(--fl-shadow-sm);
 }
 
+/* ---------------------------------------------------------------- 列表 */
 .list {
   padding: 12px 0 20px;
 }
 
 .demand-card {
   cursor: pointer;
+  padding: 16px 16px 13px;
 
   .dc-head {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    gap: 8px;
+    gap: 10px;
+  }
+
+  .dc-title-wrap {
+    flex: 1;
+    min-width: 0;
   }
 
   .dc-title {
-    font-size: 14.5px;
+    margin: 0;
+    font-size: 15.5px;
     font-weight: 600;
-    line-height: 1.4;
-    flex: 1;
+    line-height: 1.42;
+    letter-spacing: -0.2px;
+  }
+
+  .dc-no {
+    display: inline-block;
+    margin-top: 3px;
+    font-size: 10.5px;
+    color: var(--fl-ink-3);
+    font-family: Consolas, monospace;
   }
 
   .dc-status {
     flex-shrink: 0;
     font-size: 11px;
-    color: #5b4be8;
-    background: #f0edff;
-    border-radius: 3px;
-    padding: 1px 6px;
+    font-weight: 500;
+    color: #0e9f5b;
+    background: #e9f8f0;
+    border-radius: 999px;
+    padding: 3px 9px;
   }
 
   .dc-meta {
     display: flex;
     gap: 6px;
     flex-wrap: wrap;
-    margin-top: 8px;
-
-    .tag {
-      font-size: 11px;
-      color: #646566;
-      background: #f7f8fa;
-      border-radius: 3px;
-      padding: 2px 7px;
-    }
+    margin-top: 9px;
   }
 
-  .dc-trust {
-    display: flex;
+  .dc-shots {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr 1fr 1fr;
     gap: 6px;
-    flex-wrap: wrap;
-    margin-top: 8px;
+    margin-top: 12px;
+    padding: 9px;
+    border-radius: 12px;
+    background: var(--fl-soft-2);
 
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 2px;
-      font-size: 10.5px;
-      border-radius: 3px;
-      padding: 2px 6px;
-      line-height: 1.5;
+    .shot {
+      text-align: center;
+      padding: 2px 0;
+      border-radius: 8px;
 
-      &.ok {
-        color: #0f9d58;
-        background: #eaf7ef;
+      b {
+        display: block;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--fl-ink-2);
+        font-variant-numeric: tabular-nums;
       }
 
-      &.warn {
-        color: #c8a15a;
-        background: #fdf6e6;
+      span {
+        display: block;
+        font-size: 9.5px;
+        color: var(--fl-ink-3);
+        margin-top: 1px;
+      }
+
+      &.total {
+        background: #fff;
+        box-shadow: 0 2px 8px rgba(106, 92, 255, 0.08);
+
+        b {
+          color: var(--fl-brand);
+          font-size: 17px;
+        }
       }
     }
   }
@@ -447,108 +581,177 @@ onBeforeUnmount(() => {
     display: flex;
     gap: 6px;
     align-items: baseline;
-    margin-top: 8px;
+    margin-top: 10px;
     font-size: 11.5px;
     line-height: 1.5;
 
     .dc-deliver-k {
       flex-shrink: 0;
-      color: #969799;
+      color: var(--fl-ink-3);
     }
 
     .dc-deliver-v {
-      color: #323233;
+      color: var(--fl-ink-2);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
   }
 
-  .dc-shots {
+  .dc-budget {
     display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 10px;
-    padding: 8px 10px;
-    background: #faf9ff;
-    border-radius: 6px;
-    font-size: 12px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    margin-top: 12px;
 
-    .shot-total {
-      font-weight: 600;
-      color: #5b4be8;
+    .budget-main {
+      display: flex;
+      align-items: baseline;
+      gap: 3px;
+      min-width: 0;
+      color: var(--fl-danger);
+
+      .budget-label {
+        font-size: 10.5px;
+        color: var(--fl-ink-3);
+        margin-right: 2px;
+      }
+
+      .budget-num {
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: -0.5px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .budget-dash {
+        font-size: 13px;
+        color: #ffb3bb;
+      }
     }
 
-    .shot-seg {
-      color: #646566;
+    .budget-side {
+      flex-shrink: 0;
+      font-size: 10.5px;
+      color: var(--fl-ink-3);
+      padding-bottom: 0;
+
+      .dot-sep {
+        margin: 0 3px;
+        color: #d9d9e3;
+      }
     }
   }
 
   .dc-foot {
     display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    margin-top: 10px;
-
-    .budget {
-      font-size: 15px;
-      font-weight: 600;
-      color: #ee0a24;
-    }
-
-    .dc-sub {
-      font-size: 11px;
-      color: #969799;
-    }
-  }
-
-  .dc-deadline {
-    display: flex;
     align-items: center;
-    gap: 4px;
-    margin-top: 8px;
-    padding-top: 8px;
-    border-top: 1px dashed #ebedf0;
-    font-size: 11px;
-    color: #969799;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 11px;
+    padding-top: 10px;
+    border-top: 1px solid var(--fl-line);
 
-    .dl-text {
-      color: #5b4be8;
-      font-weight: 500;
-    }
-
-    .dl-time {
+    .dc-deadline {
       margin-left: auto;
-      color: #c8c9cc;
-    }
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 10.5px;
+      color: var(--fl-ink-3);
 
-    &.urgent {
       .dl-text {
-        color: #ee0a24;
+        color: var(--fl-brand);
+        font-weight: 500;
+      }
+
+      &.urgent {
+        color: var(--fl-danger);
+        background: #fff0f1;
+        border-radius: 999px;
+        padding: 2px 8px;
+
+        .van-icon,
+        .dl-text {
+          color: var(--fl-danger);
+        }
       }
     }
   }
 }
 
 .more {
-  padding: 8px 16px 0;
+  padding: 6px var(--fl-gutter) 0;
 }
 
 .no-more {
   text-align: center;
-  color: #c8c9cc;
+  color: #b9b9c7;
   font-size: 11px;
-  padding: 14px 0;
-}
-
-.sk {
-  margin-bottom: 12px;
+  padding: 16px 0;
 }
 
 .hint {
-  text-align: left;
+  text-align: center;
   font-size: 12px;
-  color: #969799;
-  line-height: 1.9;
+  color: var(--fl-ink-3);
+  line-height: 1.8;
+  margin-top: 8px;
+}
+
+/* ---------------------------------------------------------------- 骨架屏 */
+.sk-list {
+  padding-top: 12px;
+}
+
+.sk-card {
+  margin: 0 var(--fl-gutter) 12px;
+  padding: 16px;
+  border-radius: var(--fl-r);
+  background: #fff;
+  box-shadow: var(--fl-shadow-sm);
+
+  .sk-line {
+    display: block;
+    height: 12px;
+    border-radius: 6px;
+    background: linear-gradient(90deg, #f1f1f6 25%, #fbfbfe 37%, #f1f1f6 63%);
+    background-size: 400% 100%;
+    animation: sk-shine 1.3s ease infinite;
+
+    & + .sk-line {
+      margin-top: 10px;
+    }
+
+    &.w40 {
+      width: 40%;
+    }
+
+    &.w90 {
+      width: 90%;
+    }
+
+    &.w60 {
+      width: 60%;
+    }
+  }
+
+  .sk-block {
+    display: block;
+    height: 46px;
+    margin-top: 12px;
+    border-radius: 12px;
+    background: #f6f6fa;
+  }
+}
+
+@keyframes sk-shine {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
 }
 </style>

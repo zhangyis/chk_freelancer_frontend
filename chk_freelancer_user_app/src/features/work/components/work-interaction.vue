@@ -2,11 +2,11 @@
   <div class="interaction">
     <!-- 互动动作栏：点赞 / 收藏 / 评论 -->
     <div class="actions">
-      <button class="act" :class="{ active: state.liked }" :disabled="!canInteract || busy.like" @click="toggle('like')">
-        <van-icon :name="state.liked ? 'good-job' : 'good-job-o'" />
+      <button class="act like" :class="{ active: state.liked }" :disabled="!canInteract || busy.like" @click="toggle('like')">
+        <van-icon :name="state.liked ? 'like' : 'like-o'" />
         <span class="num">{{ state.likeCount }}</span>
       </button>
-      <button class="act" :class="{ active: state.collected }" :disabled="!canInteract || busy.collect" @click="toggle('collect')">
+      <button class="act collect" :class="{ active: state.collected }" :disabled="!canInteract || busy.collect" @click="toggle('collect')">
         <van-icon :name="state.collected ? 'star' : 'star-o'" />
         <span class="num">{{ state.collectCount }}</span>
       </button>
@@ -20,7 +20,7 @@
     <!-- 评论区 -->
     <div ref="commentBox" class="comments">
       <div class="c-head">
-        <span>评论</span>
+        <span class="c-title">评论</span>
         <span class="c-count">{{ state.commentCount }}</span>
       </div>
 
@@ -36,7 +36,8 @@
       </div>
 
       <!-- 四态：empty -->
-      <div v-else-if="comments.length === 0" class="c-state">
+      <div v-else-if="comments.length === 0" class="c-state c-empty">
+        <van-icon name="chat-o" />
         <span class="c-tip">还没有评论{{ canInteract ? '，来说两句' : '' }}</span>
       </div>
 
@@ -78,6 +79,7 @@
           :maxlength="maxChars || undefined"
           :placeholder="replyTo ? '写下你的回复…' : '说点什么…'"
           show-word-limit
+          class="c-input"
         />
         <div class="editor-foot">
           <van-button size="small" type="primary" round :loading="sending" :disabled="!draft.trim()" @click="submit">
@@ -226,7 +228,7 @@ async function removeComment(comment) {
       title: '删除评论',
       message: '确定删除这条评论？',
       confirmButtonText: '删除',
-      confirmButtonColor: '#ee0a24'
+      confirmButtonColor: '#ff4d5e'
     })
   } catch (e) {
     return
@@ -249,86 +251,136 @@ onMounted(() => {
 
 <style scoped lang="scss">
 .interaction {
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
+/* 互动栏：三枚胶囊按钮均匀铺开，点赞用珊瑚红、收藏用品牌紫 */
 .actions {
   display: flex;
   align-items: center;
-  gap: 22px;
-  padding: 10px 14px;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 var(--fl-gutter);
+  padding: 10px;
   background: #fff;
-  border-radius: 10px;
+  border-radius: var(--fl-r);
+  box-shadow: var(--fl-shadow-sm);
 
   .act {
+    flex: 1;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    justify-content: center;
+    gap: 5px;
     border: 0;
-    background: transparent;
-    padding: 0;
-    color: #646566;
-    font-size: 14px;
+    background: #f7f7fb;
+    border-radius: 999px;
+    padding: 9px 0;
+    color: var(--fl-ink-2);
+    font-size: 13px;
+    transition: background 0.18s ease, color 0.18s ease;
 
-    &:disabled {
-      color: #c8c9cc;
-    }
-
-    &.active {
-      color: #5b4be8;
+    .van-icon {
+      font-size: 17px;
     }
 
     .num {
-      font-size: 13px;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    &:disabled {
+      color: #c3c3d1;
+    }
+
+    &:active:not(:disabled) {
+      background: #f0eeff;
+    }
+
+    &.like.active {
+      color: #ff4d5e;
+      background: #fff0f1;
+      font-weight: 600;
+    }
+
+    &.collect.active {
+      color: var(--fl-brand);
+      background: var(--fl-soft);
+      font-weight: 600;
     }
   }
 
   .forbid {
-    margin-left: auto;
-    font-size: 11px;
-    color: #969799;
+    flex-basis: 100%;
+    margin: 0;
+    text-align: center;
+    font-size: 10px;
+    color: var(--fl-ink-3);
+    line-height: 1.5;
   }
 }
 
 .comments {
-  margin-top: 10px;
-  padding: 12px 14px;
+  margin: 12px var(--fl-gutter) 0;
+  padding: 16px;
   background: #fff;
-  border-radius: 10px;
+  border-radius: var(--fl-r);
+  box-shadow: var(--fl-shadow-sm);
 
   .c-head {
     display: flex;
     align-items: baseline;
     gap: 6px;
-    font-size: 14px;
-    font-weight: 600;
+
+    .c-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.2px;
+    }
 
     .c-count {
-      font-size: 12px;
-      color: #969799;
-      font-weight: 400;
+      font-size: 11.5px;
+      color: var(--fl-ink-3);
+      font-variant-numeric: tabular-nums;
     }
   }
 
   .c-state {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
     justify-content: center;
-    padding: 18px 0;
+    padding: 20px 0;
     font-size: 12px;
-    color: #969799;
+    color: var(--fl-ink-3);
+
+    :deep(.van-skeleton) {
+      margin: 0;
+      padding: 0;
+      box-shadow: none;
+      flex: 1;
+    }
+
+    &.c-empty {
+      flex-direction: column;
+      gap: 6px;
+
+      .van-icon {
+        font-size: 26px;
+        color: #d5d5e0;
+      }
+    }
   }
 
   .c-list {
-    margin-top: 8px;
+    margin-top: 6px;
   }
 
   .c-item {
     display: flex;
-    gap: 8px;
-    padding: 10px 0;
-    border-top: 1px solid #f7f8fa;
+    gap: 10px;
+    padding: 13px 0;
+    border-top: 1px solid var(--fl-line);
 
     &:first-child {
       border-top: 0;
@@ -336,8 +388,8 @@ onMounted(() => {
   }
 
   .c-avatar {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
     object-fit: cover;
     flex-shrink: 0;
@@ -345,8 +397,8 @@ onMounted(() => {
     &.ph {
       display: grid;
       place-items: center;
-      background: #f2f3f5;
-      color: #c8c9cc;
+      background: #f1f1f6;
+      color: #b9b9c9;
     }
   }
 
@@ -359,12 +411,12 @@ onMounted(() => {
     display: flex;
     gap: 8px;
     align-items: baseline;
-    font-size: 11px;
-    color: #969799;
+    font-size: 10.5px;
+    color: var(--fl-ink-3);
 
     .c-name {
       font-size: 12px;
-      color: #323233;
+      color: var(--fl-ink);
       font-weight: 500;
     }
   }
@@ -373,61 +425,67 @@ onMounted(() => {
     margin-top: 4px;
     font-size: 13px;
     line-height: 1.7;
-    color: #323233;
+    color: var(--fl-ink);
     word-break: break-word;
     white-space: pre-wrap;
   }
 
   .c-reply-tag {
     font-size: 10px;
-    color: #5b4be8;
-    background: #f0edff;
-    border-radius: 3px;
+    color: var(--fl-brand);
+    background: var(--fl-soft);
+    border-radius: 4px;
     padding: 0 4px;
     margin-right: 4px;
   }
 
   .c-ops {
     display: flex;
-    gap: 12px;
-    margin-top: 4px;
+    gap: 14px;
+    margin-top: 5px;
 
     .c-op {
       font-size: 11px;
-      color: #969799;
+      color: var(--fl-ink-3);
 
       &.danger {
-        color: #ee0a24;
+        color: var(--fl-danger);
       }
     }
   }
 
   .c-more {
     text-align: center;
-    padding: 6px 0;
+    padding: 8px 0;
   }
 
   .editor {
-    margin-top: 10px;
-    border-top: 1px solid #f7f8fa;
-    padding-top: 10px;
+    margin-top: 12px;
+    border-top: 1px solid var(--fl-line);
+    padding-top: 12px;
+
+    .c-input {
+      padding: 8px 10px;
+      background: #f7f7fb;
+      border-radius: 12px;
+    }
 
     .reply-tip {
       display: flex;
       justify-content: space-between;
       font-size: 11px;
-      color: #969799;
-      margin-bottom: 6px;
+      color: var(--fl-ink-3);
+      margin-bottom: 8px;
 
       .cancel {
-        color: #5b4be8;
+        color: var(--fl-brand);
       }
     }
 
     .editor-foot {
       display: flex;
       justify-content: flex-end;
-      margin-top: 8px;
+      margin-top: 10px;
     }
   }
 }

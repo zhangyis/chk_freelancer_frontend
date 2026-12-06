@@ -1,9 +1,14 @@
 <template>
   <div class="detail-page">
-    <van-nav-bar title="需求详情" left-text="返回" left-arrow @click-left="$emit('back')" />
+    <van-nav-bar title="需求详情" left-arrow @click-left="$emit('back')" />
 
-    <div v-if="loading" class="empty-wrap">
-      <van-skeleton title :row="6" />
+    <div v-if="loading" class="sk-wrap">
+      <div class="sk-hero"></div>
+      <div class="sk-card">
+        <i class="sk-line w60"></i>
+        <i class="sk-line w90"></i>
+        <i class="sk-block"></i>
+      </div>
     </div>
 
     <div v-else-if="error" class="empty-wrap">
@@ -17,100 +22,165 @@
     </div>
 
     <div v-else class="detail-body">
-      <div class="card">
-        <div class="d-head">
-          <div class="d-title">{{ d.title }}</div>
-          <div class="d-no">{{ d.demandNo }}</div>
+      <!-- 头部摘要：一眼看清预算、镜头与交期 -->
+      <section class="hero-card">
+        <div class="hero-top">
+          <span class="hero-status">{{ demandStatusText(d.status) }}</span>
+          <span class="hero-no">{{ d.demandNo }}</span>
         </div>
-        <div class="d-tags tag-row">
-          <span class="tag">{{ deliverTypeText(d) }}</span>
-          <span v-if="d.theme" class="tag">{{ d.theme }}</span>
-          <span v-if="d.style" class="tag">{{ d.style }}</span>
-          <span class="tag status">{{ demandStatusText(d.status) }}</span>
+
+        <h1 class="hero-title">{{ d.title }}</h1>
+
+        <div class="hero-tags">
+          <span class="pill brand">{{ deliverTypeText(d) }}</span>
+          <span v-if="d.theme" class="pill">{{ d.theme }}</span>
+          <span v-if="d.style" class="pill">{{ d.style }}</span>
         </div>
+
+        <div class="hero-budget">
+          <span class="hb-label">预算</span>
+          <span class="hb-num">{{ priceShort(d.budgetMin) }}</span>
+          <span class="hb-dash">–</span>
+          <span class="hb-num">{{ priceShort(d.budgetMax) }}</span>
+        </div>
+
+        <div class="hero-metrics">
+          <div class="hm">
+            <b>{{ d.shotTotal }}</b>
+            <span>镜头总数</span>
+          </div>
+          <div class="hm">
+            <b>{{ d.deliveryDays }}</b>
+            <span>交期（天）</span>
+          </div>
+          <div class="hm">
+            <b>{{ granularityText(d) }}</b>
+            <span>验收粒度</span>
+          </div>
+        </div>
+
         <!-- 交付类型说明（O6）：Boss 反馈只看「画面 / 合成」分不清这单到底要交什么 -->
-        <div v-if="d.deliverTypeNote" class="d-type-note">
+        <div v-if="d.deliverTypeNote" class="hero-note">
           <van-icon name="info-o" />
           <span>{{ d.deliverTypeNote }}</span>
         </div>
-      </div>
+      </section>
 
-      <div class="card">
-        <div class="sec-title">镜头配比与预算</div>
-        <div class="metric-grid">
-          <div class="metric">
-            <div class="mv">{{ d.shotTotal }}</div>
-            <div class="mk">镜头总数</div>
+      <section class="card">
+        <div class="sec-head">
+          <span class="sec-title">镜头配比</span>
+          <span class="sec-extra">A / B / C 三级</span>
+        </div>
+
+        <div class="shot-bars">
+          <div class="sb">
+            <div class="sb-top"><span>A 级</span><b>{{ d.shotA }} 镜</b></div>
+            <div class="sb-bar"><i class="a" :style="{ width: shotPct(d.shotA) + '%' }"></i></div>
           </div>
-          <div class="metric">
-            <div class="mv">{{ money(d.budgetMin) }} – {{ money(d.budgetMax) }}</div>
-            <div class="mk">预算区间</div>
+          <div class="sb">
+            <div class="sb-top"><span>B 级</span><b>{{ d.shotB }} 镜</b></div>
+            <div class="sb-bar"><i class="b" :style="{ width: shotPct(d.shotB) + '%' }"></i></div>
           </div>
-          <div class="metric">
-            <div class="mv">{{ d.deliveryDays }}</div>
-            <div class="mk">交期（天）</div>
-          </div>
-          <div class="metric">
-            <div class="mv">{{ granularityText(d) }}</div>
-            <div class="mk">验收粒度</div>
+          <div class="sb">
+            <div class="sb-top"><span>C 级</span><b>{{ d.shotC }} 镜</b></div>
+            <div class="sb-bar"><i class="c" :style="{ width: shotPct(d.shotC) + '%' }"></i></div>
           </div>
         </div>
-        <div class="shot-mix">
-          <span>A 级 {{ d.shotA }}</span>
-          <span>B 级 {{ d.shotB }}</span>
-          <span>C 级 {{ d.shotC }}</span>
-        </div>
-      </div>
+      </section>
 
-      <div v-if="d.background" class="card">
-        <div class="sec-title">需求背景</div>
+      <section v-if="d.background" class="card">
+        <div class="sec-head">
+          <span class="sec-title">需求背景</span>
+        </div>
         <div class="d-text">{{ d.background }}</div>
-      </div>
+      </section>
 
-      <div class="card">
-        <div class="sec-title">制作要求</div>
-        <van-cell-group inset>
-          <van-cell v-if="d.referenceDrama" title="参考剧目" :value="d.referenceDrama" />
-          <van-cell v-if="d.targetPlatform" title="投放平台" :value="d.targetPlatform" />
-          <van-cell v-if="d.aspectRatio" title="画面比例" :value="d.aspectRatio" />
-          <van-cell v-if="d.resolution" title="分辨率" :value="d.resolution" />
-          <van-cell v-if="d.episodeCount" title="集数" :value="d.episodeCount" />
-          <van-cell v-if="d.episodeDuration" title="单集时长" :value="d.episodeDuration" />
-          <van-cell title="署名要求" :value="d.signatureRequired ? '需要署名' : '无'" />
-          <van-cell title="保密要求" :value="d.confidential ? '需保密' : '无'" />
-          <van-cell title="IP 授权" :value="d.ipAuthorized ? '已授权' : '无'" />
-          <van-cell v-if="d.filingStatus" title="备案状态" :value="d.filingStatus" />
-        </van-cell-group>
-        <div v-if="d.forbiddenElements" class="d-text forbid">禁忌元素：{{ d.forbiddenElements }}</div>
-      </div>
+      <section class="card">
+        <div class="sec-head">
+          <span class="sec-title">制作要求</span>
+        </div>
 
-      <div v-if="shotPlans.length" class="card">
-        <div class="sec-title">镜头参考价</div>
+        <div class="spec-list">
+          <div v-if="d.referenceDrama" class="spec-row">
+            <span class="sr-k">参考剧目</span><span class="sr-v">{{ d.referenceDrama }}</span>
+          </div>
+          <div v-if="d.targetPlatform" class="spec-row">
+            <span class="sr-k">投放平台</span><span class="sr-v">{{ d.targetPlatform }}</span>
+          </div>
+          <div v-if="d.aspectRatio" class="spec-row">
+            <span class="sr-k">画面比例</span><span class="sr-v">{{ d.aspectRatio }}</span>
+          </div>
+          <div v-if="d.resolution" class="spec-row">
+            <span class="sr-k">分辨率</span><span class="sr-v">{{ d.resolution }}</span>
+          </div>
+          <div v-if="d.episodeCount" class="spec-row">
+            <span class="sr-k">集数</span><span class="sr-v">{{ d.episodeCount }}</span>
+          </div>
+          <div v-if="d.episodeDuration" class="spec-row">
+            <span class="sr-k">单集时长</span><span class="sr-v">{{ d.episodeDuration }}</span>
+          </div>
+          <div class="spec-row">
+            <span class="sr-k">署名要求</span>
+            <span class="sr-v">{{ d.signatureRequired ? '需要署名' : '无' }}</span>
+          </div>
+          <div class="spec-row">
+            <span class="sr-k">保密要求</span>
+            <span class="sr-v">{{ d.confidential ? '需保密' : '无' }}</span>
+          </div>
+          <div class="spec-row">
+            <span class="sr-k">IP 授权</span>
+            <span class="sr-v" :class="{ ok: d.ipAuthorized }">{{ d.ipAuthorized ? '已授权' : '无' }}</span>
+          </div>
+          <div v-if="d.filingStatus" class="spec-row">
+            <span class="sr-k">备案状态</span><span class="sr-v">{{ d.filingStatus }}</span>
+          </div>
+        </div>
+
+        <div v-if="d.forbiddenElements" class="forbid">
+          <van-icon name="warning-o" />
+          <span>禁忌元素：{{ d.forbiddenElements }}</span>
+        </div>
+      </section>
+
+      <section v-if="shotPlans.length" class="card">
+        <div class="sec-head">
+          <span class="sec-title">镜头参考价</span>
+          <span class="sec-extra">仅参考</span>
+        </div>
+
         <div v-for="(p, i) in shotPlans" :key="i" class="plan-row">
           <span class="plv">{{ p.shotLevel }} 级 · {{ p.quantity }} 镜</span>
-          <span class="plp">{{ money(p.refPrice) }}/镜</span>
-          <span class="pla">{{ money(p.amount) }}</span>
+          <span class="plp">{{ priceShort(p.refPrice) }}/镜</span>
+          <span class="pla">{{ priceShort(p.amount) }}</span>
         </div>
-      </div>
+      </section>
 
-      <div v-if="baselines.length" class="card">
-        <div class="sec-title">一致性基准（对齐画风）</div>
+      <section v-if="baselines.length" class="card">
+        <div class="sec-head">
+          <span class="sec-title">一致性基准</span>
+          <span class="sec-extra">对齐画风</span>
+        </div>
+
         <div v-for="(b, i) in baselines" :key="i" class="base-row">
-          <van-icon name="description" />
+          <span class="base-ico"><van-icon name="description" /></span>
           <div class="base-info">
             <div class="bn">{{ b.name || b.fileType }}</div>
             <div v-if="b.remark" class="br">{{ b.remark }}</div>
           </div>
           <a v-if="b.fileUrl" :href="b.fileUrl" target="_blank" class="bl">查看</a>
         </div>
-      </div>
+      </section>
     </div>
 
     <div v-if="d && d.status === 'RECRUITING'" class="apply-bar">
-      <van-button type="primary" block round @click="$emit('go-apply', d.id)">立即报价</van-button>
+      <div class="ab-info">
+        <span class="ab-k">预算</span>
+        <span class="ab-v">{{ priceShort(d.budgetMin) }} – {{ priceShort(d.budgetMax) }}</span>
+      </div>
+      <van-button class="ab-btn" type="primary" round @click="$emit('go-apply', d.id)">立即报价</van-button>
     </div>
     <div v-else-if="d" class="apply-bar">
-      <van-button type="primary" block round disabled>当前状态不可报价</van-button>
+      <van-button class="ab-btn" type="primary" block round disabled>当前状态不可报价</van-button>
     </div>
   </div>
 </template>
@@ -132,6 +202,18 @@ const d = ref(null)
 const shotPlans = computed(() => d.value?.shotPlans || [])
 const baselines = computed(() => d.value?.baselines || [])
 
+/** 金额展示去掉“.00” */
+function priceShort(v) {
+  return money(v).replace(/\.00$/, '')
+}
+
+/** 单级镜头占总数比例（视觉条，满值为最大一级） */
+function shotPct(n) {
+  const total = Number(d.value?.shotTotal) || 0
+  if (!total) return 0
+  return Math.min(100, Math.round((Number(n) / total) * 100))
+}
+
 async function load() {
   loading.value = true
   error.value = false
@@ -150,126 +232,282 @@ onMounted(load)
 <style scoped lang="scss">
 .detail-page {
   min-height: 100vh;
-  padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
-  background: #f7f8fa;
+  /* 底部报价条 + Tabbar 双预留，避免互相遮挡 */
+  padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+  background: var(--fl-bg);
 }
 
 .detail-body {
   padding: 12px 0 4px;
 }
 
-.d-head {
-  .d-title {
-    font-size: 16px;
-    font-weight: 600;
-    line-height: 1.4;
+/* ---------------------------------------------------------------- 头部摘要 */
+.hero-card {
+  margin: 0 var(--fl-gutter) 12px;
+  padding: 16px;
+  border-radius: var(--fl-r-lg);
+  background: linear-gradient(140deg, #fbfaff 0%, #fff 46%, #f6f2ff 100%);
+  border: 0.5px solid rgba(106, 92, 255, 0.12);
+  box-shadow: var(--fl-shadow-sm);
+
+  .hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
 
-  .d-no {
-    font-size: 11px;
-    color: #969799;
+  .hero-status {
+    font-size: 10.5px;
+    line-height: 1.6;
+    padding: 2px 9px;
+    border-radius: 999px;
+    color: #0e9f5b;
+    background: #e9f8f0;
+    font-weight: 500;
+  }
+
+  .hero-no {
+    font-size: 10px;
+    color: #b9b9c7;
     font-family: Consolas, monospace;
-    margin-top: 4px;
   }
-}
 
-.d-tags {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: 10px;
+  .hero-title {
+    margin: 10px 0 0;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.36;
+    letter-spacing: -0.4px;
+  }
 
-  .tag {
-    font-size: 11px;
-    color: #646566;
-    background: #f7f8fa;
-    border-radius: 3px;
-    padding: 2px 7px;
+  .hero-tags {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    margin-top: 9px;
+  }
 
-    &.status {
-      color: #5b4be8;
-      background: #f0edff;
+  .hero-budget {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    margin-top: 14px;
+
+    .hb-label {
+      font-size: 10.5px;
+      color: var(--fl-ink-3);
+      margin-right: 2px;
     }
-  }
-}
 
-.d-type-note {
-  display: flex;
-  gap: 4px;
-  align-items: flex-start;
-  margin-top: 8px;
-  padding: 6px 8px;
-  border-radius: 4px;
-  background: #faf9ff;
-  font-size: 11.5px;
-  color: #646566;
-  line-height: 1.5;
+    .hb-num {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.6px;
+      color: var(--fl-danger);
+      font-variant-numeric: tabular-nums;
+    }
 
-  .van-icon {
-    margin-top: 1px;
-    color: #5b4be8;
-  }
-}
-
-.sec-title {
-  font-size: 13.5px;
-  font-weight: 600;
-  margin-bottom: 12px;
-  padding-left: 8px;
-  border-left: 3px solid #5b4be8;
-}
-
-.metric-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-
-  .metric {
-    background: #faf9ff;
-    border-radius: 8px;
-    padding: 10px 12px;
-
-    .mv {
+    .hb-dash {
       font-size: 14px;
-      font-weight: 600;
-      color: #323233;
+      color: #ffb3bb;
     }
+  }
 
-    .mk {
-      font-size: 11px;
-      color: #969799;
-      margin-top: 3px;
+  .hero-metrics {
+    display: flex;
+    margin-top: 14px;
+    padding: 11px 0;
+    border-top: 1px solid #f0edfb;
+
+    .hm {
+      flex: 1;
+      text-align: center;
+      position: relative;
+
+      & + .hm::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 0.5px;
+        height: 24px;
+        background: #eae6f8;
+      }
+
+      b {
+        display: block;
+        font-size: 17px;
+        font-weight: 700;
+        color: var(--fl-ink);
+        font-variant-numeric: tabular-nums;
+      }
+
+      span {
+        display: block;
+        margin-top: 2px;
+        font-size: 10px;
+        color: var(--fl-ink-3);
+      }
+    }
+  }
+
+  .hero-note {
+    display: flex;
+    gap: 4px;
+    align-items: flex-start;
+    margin-top: 12px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: #f4f1ff;
+    font-size: 11px;
+    color: var(--fl-ink-2);
+    line-height: 1.55;
+
+    .van-icon {
+      margin-top: 1px;
+      color: var(--fl-brand);
     }
   }
 }
 
-.shot-mix {
+/* ---------------------------------------------------------------- 区块 */
+.sec-head {
   display: flex;
-  gap: 14px;
-  margin-top: 12px;
-  font-size: 12px;
-  color: #646566;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12px;
+
+  .sec-title {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.2px;
+    padding-left: 9px;
+    position: relative;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 3px;
+      bottom: 3px;
+      width: 3px;
+      border-radius: 3px;
+      background: var(--fl-grad-cta);
+    }
+  }
+
+  .sec-extra {
+    font-size: 10.5px;
+    color: var(--fl-ink-3);
+  }
+}
+
+.shot-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+
+  .sb-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--fl-ink-2);
+
+    b {
+      font-size: 12.5px;
+      color: var(--fl-ink);
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  .sb-bar {
+    height: 7px;
+    margin-top: 6px;
+    border-radius: 999px;
+    background: #f2f2f8;
+    overflow: hidden;
+
+    i {
+      display: block;
+      height: 100%;
+      border-radius: 999px;
+
+      &.a {
+        background: linear-gradient(90deg, #6a5cff, #9d7bff);
+      }
+
+      &.b {
+        background: linear-gradient(90deg, #a48bff, #c9a6ff);
+      }
+
+      &.c {
+        background: linear-gradient(90deg, #d8c9ff, #eddcff);
+      }
+    }
+  }
 }
 
 .d-text {
   font-size: 13px;
-  color: #646566;
+  color: var(--fl-ink-2);
   line-height: 1.8;
   white-space: pre-wrap;
+}
 
-  &.forbid {
-    margin-top: 10px;
-    color: #ee0a24;
+/* 规格清单：两列对齐的轻量行，替代嵌套 cell-group */
+.spec-list {
+  .spec-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 9px 0;
+    font-size: 12.5px;
+    border-bottom: 1px solid #f7f7fc;
+
+    &:last-child {
+      border-bottom: 0;
+    }
+
+    .sr-k {
+      color: var(--fl-ink-3);
+      flex-shrink: 0;
+    }
+
+    .sr-v {
+      color: var(--fl-ink);
+      text-align: right;
+      word-break: break-word;
+
+      &.ok {
+        color: #0e9f5b;
+      }
+    }
   }
+}
+
+.forbid {
+  display: flex;
+  gap: 5px;
+  align-items: flex-start;
+  margin-top: 12px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #fff5f6;
+  font-size: 11.5px;
+  color: var(--fl-danger);
+  line-height: 1.6;
 }
 
 .plan-row {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 8px 0;
+  padding: 10px 0;
   font-size: 12.5px;
-  border-bottom: 1px solid #f2f3f5;
+  border-bottom: 1px solid #f7f7fc;
 
   &:last-child {
     border-bottom: none;
@@ -277,17 +515,19 @@ onMounted(load)
 
   .plv {
     flex: 1;
-    color: #323233;
+    color: var(--fl-ink);
   }
 
   .plp {
-    color: #969799;
-    margin-right: 12px;
+    color: var(--fl-ink-3);
+    margin-right: 14px;
+    font-size: 11.5px;
   }
 
   .pla {
-    color: #ee0a24;
+    color: var(--fl-danger);
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -295,43 +535,161 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 0;
-  border-bottom: 1px solid #f2f3f5;
+  padding: 10px 0;
+  border-bottom: 1px solid #f7f7fc;
 
   &:last-child {
     border-bottom: none;
   }
 
+  .base-ico {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: var(--fl-soft);
+    color: var(--fl-brand);
+    font-size: 16px;
+  }
+
   .base-info {
     flex: 1;
+    min-width: 0;
 
     .bn {
       font-size: 13px;
-      color: #323233;
+      color: var(--fl-ink);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .br {
-      font-size: 11px;
-      color: #969799;
+      font-size: 10.5px;
+      color: var(--fl-ink-3);
       margin-top: 2px;
     }
   }
 
   .bl {
-    font-size: 12px;
-    color: #5b4be8;
+    flex-shrink: 0;
+    font-size: 11.5px;
+    color: var(--fl-brand);
     text-decoration: none;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--fl-soft);
   }
 }
 
+/* 底部报价条：停在 Tabbar 上方，不再盖住底部导航 */
 .apply-bar {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
-  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px var(--fl-gutter);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: saturate(180%) blur(14px);
+  border-top: 0.5px solid rgba(24, 24, 39, 0.06);
+  box-shadow: 0 -8px 24px rgba(40, 30, 90, 0.06);
+
+  .ab-info {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.3;
+
+    .ab-k {
+      display: block;
+      font-size: 9.5px;
+      color: var(--fl-ink-3);
+    }
+
+    .ab-v {
+      display: block;
+      margin-top: 2px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--fl-ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  .ab-btn {
+    flex-shrink: 0;
+    width: 132px;
+    height: 42px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .ab-btn.van-button--block {
+    width: 100%;
+  }
+}
+
+/* ---------------------------------------------------------------- 骨架屏 */
+.sk-wrap {
+  padding-top: 12px;
+}
+
+.sk-hero {
+  margin: 0 var(--fl-gutter) 12px;
+  height: 190px;
+  border-radius: var(--fl-r-lg);
+  background: linear-gradient(120deg, #eeebfa 20%, #f9f8ff 40%, #eeebfa 60%);
+  background-size: 300% 100%;
+  animation: sk-shine 1.4s ease infinite;
+}
+
+.sk-card {
+  margin: 0 var(--fl-gutter);
+  padding: 16px;
+  border-radius: var(--fl-r);
   background: #fff;
-  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.04);
-  z-index: 10;
+
+  .sk-line {
+    display: block;
+    height: 12px;
+    border-radius: 6px;
+    background: #f1f1f6;
+
+    & + .sk-line {
+      margin-top: 11px;
+    }
+
+    &.w60 {
+      width: 60%;
+    }
+
+    &.w90 {
+      width: 90%;
+    }
+  }
+
+  .sk-block {
+    display: block;
+    height: 64px;
+    margin-top: 12px;
+    border-radius: 12px;
+    background: #f6f6fa;
+  }
+}
+
+@keyframes sk-shine {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
 }
 </style>

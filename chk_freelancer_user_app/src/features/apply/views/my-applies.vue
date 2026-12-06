@@ -162,7 +162,7 @@ onMounted(load)
 
     &.picked {
       color: #fff;
-      background: #5b4be8;
+      background: #6a5cff;
     }
   }
 
@@ -181,7 +181,7 @@ onMounted(load)
 
     .item-tag {
       font-size: 11px;
-      color: #5b4be8;
+      color: #6a5cff;
       background: #f0edff;
       border-radius: 3px;
       padding: 2px 7px;
@@ -198,7 +198,7 @@ onMounted(load)
 
     .amount {
       font-size: 15px;
-      color: #ee0a24;
+      color: #ff4d5e;
     }
   }
 
@@ -209,7 +209,7 @@ onMounted(load)
     line-height: 1.6;
 
     &.reject {
-      color: #ee0a24;
+      color: #ff4d5e;
     }
   }
 

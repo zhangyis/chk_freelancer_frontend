@@ -9,8 +9,14 @@
       </template>
     </van-nav-bar>
 
-    <div v-if="loading" class="empty-wrap">
-      <van-skeleton title :row="6" />
+    <div v-if="loading" class="sk-wrap">
+      <div class="sk-media"></div>
+      <div class="sk-card">
+        <i class="sk-line w70"></i>
+        <i class="sk-line w40"></i>
+        <i class="sk-line w90"></i>
+        <i class="sk-line w60"></i>
+      </div>
     </div>
 
     <div v-else-if="error" class="empty-wrap">
@@ -21,7 +27,7 @@
 
     <template v-else>
       <!-- 视频：有封面则作为 poster（U8），无封面时播放器黑屏，下方给一行提示 -->
-      <div v-if="data.workType === 'VIDEO' && videoAsset" class="media">
+      <div v-if="data.workType === 'VIDEO' && videoAsset" class="media video-media">
         <video :src="videoAsset.url"
                :poster="videoAsset.coverUrl || data.coverUrl || undefined"
                controls playsinline class="player" />
@@ -37,7 +43,10 @@
             <img :src="img.url" alt="" class="swipe-img" @click="preview(i)" />
           </van-swipe-item>
         </van-swipe>
-        <div class="swipe-count">{{ images.length }} 张</div>
+        <div class="swipe-count">
+          <van-icon name="photo-o" />
+          {{ images.length }} 张
+        </div>
       </div>
 
       <!-- 剧本：正文 -->
@@ -46,42 +55,44 @@
         <pre class="script-body">{{ data.content || '（暂无正文）' }}</pre>
       </div>
 
-      <div class="card">
+      <div class="card info-card">
         <div class="d-head">
-          <div class="d-title">{{ data.title }}</div>
+          <h1 class="d-title">{{ data.title }}</h1>
           <span class="d-status" :class="statusClass(data.status)">{{ data.statusText }}</span>
         </div>
 
         <div class="d-tags">
-          <span class="tag">{{ data.workTypeText }}</span>
-          <span v-if="data.theme" class="tag">{{ data.theme }}</span>
-          <span v-if="data.style" class="tag">{{ data.style }}</span>
-          <span v-if="data.shotLevel" class="tag">{{ data.shotLevel }} 级</span>
-          <span v-if="data.duration" class="tag">{{ data.duration }} 秒</span>
+          <span class="pill brand">{{ data.workTypeText }}</span>
+          <span v-if="data.theme" class="pill">{{ data.theme }}</span>
+          <span v-if="data.style" class="pill">{{ data.style }}</span>
+          <span v-if="data.shotLevel" class="pill">{{ data.shotLevel }} 级</span>
+          <span v-if="data.duration" class="pill">{{ data.duration }} 秒</span>
         </div>
-
-        <div v-if="data.description" class="d-desc">{{ data.description }}</div>
 
         <!-- O1：广场进来看他人作品时展示作者 -->
         <div v-if="!data.mine && data.authorName" class="d-author">
-          <img v-if="data.authorAvatar" :src="data.authorAvatar" alt="" class="d-avatar" />
-          <van-icon v-else name="user-o" class="d-avatar ph" />
-          <span class="d-name">{{ data.authorName }}</span>
+          <span class="d-avatar">
+            <i>{{ (data.authorName || '创').slice(0, 1) }}</i>
+            <img v-if="data.authorAvatar" :src="data.authorAvatar" alt="" @error="hideAvatar" />
+          </span>
+          <div class="d-author-text">
+            <span class="d-name">{{ data.authorName }}</span>
+            <span class="d-author-sub">创作者</span>
+          </div>
           <span v-if="data.authorLevelText" class="d-level" :class="'lv-' + (data.authorLevel || '').toLowerCase()">
             {{ data.authorLevelText }}
           </span>
         </div>
 
+        <div v-if="data.description" class="d-desc">{{ data.description }}</div>
+
         <div v-if="data.status === 'REJECTED' && data.auditRemark" class="d-reject">
           驳回原因：{{ data.auditRemark }}
         </div>
 
-        <div class="d-meta">
-          <span>{{ data.viewCount || 0 }} 次浏览</span>
-          <span>创建于 {{ datetime(data.createdTime) }}</span>
-        </div>
-        <div class="d-meta">
-          <span>更新于 {{ datetime(data.updatedTime) }}</span>
+        <div class="d-metas">
+          <span><van-icon name="eye-o" /> {{ data.viewCount || 0 }} 次浏览</span>
+          <span><van-icon name="clock-o" /> {{ datetime(data.createdTime) }}</span>
         </div>
 
         <div v-if="data.status === 'PENDING'" class="d-notice">
@@ -90,7 +101,8 @@
 
         <!-- O1：作者侧明确告知已上广场 -->
         <div v-if="data.mine && data.status === 'PASSED'" class="d-notice d-pass">
-          作品已通过审核，已在作品广场公开展示，其他用户可点赞、收藏、评论。
+          <van-icon name="passed" />
+          <span>已通过审核，正在作品广场公开展示，其他用户可点赞、收藏、评论。</span>
         </div>
       </div>
 
@@ -158,6 +170,11 @@ function preview(index) {
   })
 }
 
+/** 头像加载失败时隐藏图片，露出首字底色，避免破图 */
+function hideAvatar(e) {
+  e.target.style.display = 'none'
+}
+
 async function load() {
   loading.value = true
   error.value = false
@@ -176,7 +193,7 @@ async function remove() {
       title: '删除作品',
       message: `确定删除「${data.value.title}」？删除后不可恢复。`,
       confirmButtonText: '删除',
-      confirmButtonColor: '#ee0a24'
+      confirmButtonColor: '#ff4d5e'
     })
   } catch (e) {
     return
@@ -197,68 +214,86 @@ onMounted(load)
 </script>
 
 <style scoped lang="scss">
+.detail {
+  min-height: 100vh;
+  padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+}
+
 .edit {
   font-size: 14px;
-  color: #5b4be8;
+  color: var(--fl-brand);
+  font-weight: 500;
 }
 
 .report-link {
-  font-size: 14px;
-  color: #969799;
+  font-size: 13px;
+  color: var(--fl-ink-3);
 }
 
+/* ---------------------------------------------------------------- 媒体 */
 .media {
   position: relative;
-  background: #000;
+  margin: 0 var(--fl-gutter);
+  border-radius: var(--fl-r-lg);
+  overflow: hidden;
+  background: #0d0d14;
+  box-shadow: 0 12px 28px rgba(24, 24, 39, 0.14);
 
   .player {
     width: 100%;
-    max-height: 60vh;
+    max-height: 62vh;
     display: block;
     background: #000;
   }
 
-  .no-cover-tip {
-    position: absolute;
-    left: 10px;
-    bottom: 8px;
-    padding: 2px 8px;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.14);
-    color: #fff;
-    font-size: 11px;
-    pointer-events: none;
-  }
-
-  .swipe {
+  .swipe,
+  .swipe-img {
     width: 100%;
-    height: 260px;
+    aspect-ratio: 4 / 3;
+    height: auto;
+    display: block;
   }
 
   .swipe-img {
-    width: 100%;
-    height: 260px;
-    object-fit: contain;
-    background: #000;
+    object-fit: cover;
   }
 
   .swipe-count {
     position: absolute;
     right: 10px;
     bottom: 10px;
-    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 10.5px;
     color: #fff;
-    background: rgba(0, 0, 0, 0.5);
-    border-radius: 10px;
-    padding: 1px 8px;
+    background: rgba(24, 24, 39, 0.45);
+    border-radius: 999px;
+    padding: 3px 9px;
+    backdrop-filter: blur(6px);
+  }
+
+  .no-cover-tip {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+    font-size: 10.5px;
+    pointer-events: none;
+    backdrop-filter: blur(6px);
   }
 }
 
-.detail .card:first-of-type {
-  margin-top: 10px;
+.video-media {
+  background: #000;
 }
 
 .script-card {
+  margin-top: 12px;
+
   .script-title {
     font-size: 13px;
     font-weight: 600;
@@ -272,50 +307,58 @@ onMounted(load)
     font-family: inherit;
     font-size: 13px;
     line-height: 1.9;
-    color: #323233;
+    color: var(--fl-ink-2);
   }
+}
+
+/* ---------------------------------------------------------------- 信息卡 */
+.info-card {
+  margin-top: 12px;
 }
 
 .d-head {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: flex-start;
 }
 
 .d-title {
   flex: 1;
   min-width: 0;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.4;
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.36;
+  letter-spacing: -0.4px;
 }
 
 .d-status {
   flex-shrink: 0;
-  font-size: 11px;
-  border-radius: 3px;
-  padding: 1px 6px;
-  background: #f2f3f5;
-  color: #646566;
+  font-size: 10.5px;
+  line-height: 1.6;
+  border-radius: 999px;
+  padding: 2px 9px;
+  background: #f3f3f8;
+  color: var(--fl-ink-3);
 
   &.st-pending {
-    background: #fff7e8;
-    color: #ff8f1f;
+    background: #fff5e6;
+    color: #c47a12;
   }
 
   &.st-passed {
-    background: #e8f7ee;
-    color: #07c160;
+    background: #e9f8f0;
+    color: #0e9f5b;
   }
 
   &.st-rejected {
-    background: #ffece8;
-    color: #ee0a24;
+    background: #fff0f1;
+    color: var(--fl-danger);
   }
 
   &.st-off {
-    background: #f2f3f5;
-    color: #969799;
+    background: #f3f3f8;
+    color: var(--fl-ink-3);
   }
 }
 
@@ -323,61 +366,83 @@ onMounted(load)
   display: flex;
   gap: 5px;
   flex-wrap: wrap;
-  margin-top: 8px;
-
-  .tag {
-    font-size: 10.5px;
-    color: #5b4be8;
-    background: #f0edff;
-    border-radius: 3px;
-    padding: 1px 6px;
-  }
+  margin-top: 10px;
 }
 
 .d-desc {
-  margin-top: 10px;
+  margin-top: 12px;
   font-size: 13px;
   line-height: 1.8;
-  color: #646566;
+  color: var(--fl-ink-2);
   white-space: pre-wrap;
 }
 
 .d-author {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  font-size: 12px;
-  color: #646566;
+  gap: 9px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--fl-soft-2);
 
   .d-avatar {
-    width: 22px;
-    height: 22px;
+    position: relative;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
-    object-fit: cover;
+    overflow: hidden;
+    flex-shrink: 0;
+    background: #ececf3;
 
-    &.ph {
+    i {
+      position: absolute;
+      inset: 0;
       display: grid;
       place-items: center;
-      background: #f2f3f5;
-      color: #c8c9cc;
-      font-size: 12px;
+      font-style: normal;
+      font-size: 13px;
+      color: #8f8fa6;
+    }
+
+    img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
   }
 
-  .d-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .d-author-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+
+    .d-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--fl-ink);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .d-author-sub {
+      font-size: 10.5px;
+      color: var(--fl-ink-3);
+      margin-top: 1px;
+    }
   }
 
   /* O2：作者等级徽章（与广场同口径） */
   .d-level {
     flex-shrink: 0;
     font-size: 10px;
-    line-height: 1;
-    padding: 2px 5px;
-    border-radius: 4px;
+    line-height: 1.5;
+    padding: 2px 7px;
+    border-radius: 999px;
     border: 0.5px solid currentColor;
 
     &.lv-gold {
@@ -398,37 +463,119 @@ onMounted(load)
 }
 
 .d-reject {
-  margin-top: 10px;
+  margin-top: 12px;
   font-size: 12px;
-  color: #ee0a24;
+  color: var(--fl-danger);
   line-height: 1.7;
+  background: #fff5f6;
+  border-radius: 10px;
+  padding: 9px 11px;
 }
 
-.d-meta {
+.d-metas {
   display: flex;
-  gap: 12px;
+  gap: 14px;
   flex-wrap: wrap;
-  font-size: 11px;
-  color: #969799;
-  margin-top: 8px;
+  font-size: 10.5px;
+  color: var(--fl-ink-3);
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--fl-line);
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+
+    .van-icon {
+      font-size: 12px;
+    }
+  }
 }
 
 .d-notice {
-  margin-top: 10px;
+  display: flex;
+  gap: 5px;
+  align-items: flex-start;
+  margin-top: 12px;
   font-size: 11.5px;
-  color: #ff8f1f;
-  background: #fff7e8;
-  border-radius: 6px;
-  padding: 8px 10px;
-  line-height: 1.6;
+  color: #c47a12;
+  background: #fff8eb;
+  border-radius: 10px;
+  padding: 9px 11px;
+  line-height: 1.65;
 
   &.d-pass {
-    color: #07c160;
-    background: #e8f7ee;
+    color: #0e9f5b;
+    background: #e9f8f0;
   }
 }
 
 .footer {
-  padding: 6px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  padding: 4px var(--fl-gutter) 0;
+
+  :deep(.van-button--plain.van-button--danger) {
+    border-color: #ffd9dd;
+    color: var(--fl-danger);
+    background: #fff;
+    font-size: 13px;
+  }
+}
+
+/* ---------------------------------------------------------------- 骨架屏 */
+.sk-wrap {
+  padding-top: 12px;
+}
+
+.sk-media {
+  margin: 0 var(--fl-gutter) 12px;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--fl-r-lg);
+  background: linear-gradient(120deg, #ececf3 20%, #f8f8fc 40%, #ececf3 60%);
+  background-size: 300% 100%;
+  animation: sk-shine 1.4s ease infinite;
+}
+
+.sk-card {
+  margin: 0 var(--fl-gutter);
+  padding: 16px;
+  border-radius: var(--fl-r);
+  background: #fff;
+
+  .sk-line {
+    display: block;
+    height: 12px;
+    border-radius: 6px;
+    background: #f1f1f6;
+
+    & + .sk-line {
+      margin-top: 11px;
+    }
+
+    &.w70 {
+      width: 70%;
+    }
+
+    &.w40 {
+      width: 40%;
+    }
+
+    &.w90 {
+      width: 90%;
+    }
+
+    &.w60 {
+      width: 60%;
+    }
+  }
+}
+
+@keyframes sk-shine {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
 }
 </style>

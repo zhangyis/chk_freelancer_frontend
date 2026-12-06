@@ -11,24 +11,24 @@
     />
 
     <div v-else class="square">
-      <div class="page-head">
-        <div class="title">作品广场</div>
-        <div class="sub">平台已通过审核的创作者作品，进详情可点赞、收藏、评论</div>
+      <div class="sq-bar">
+        <span class="sq-count">共 <b>{{ total }}</b> 件作品</span>
+        <span class="sq-tip">已通过平台审核</span>
       </div>
 
       <div class="filters">
-        <van-dropdown-menu active-color="#5b4be8">
+        <van-dropdown-menu active-color="#6a5cff">
           <van-dropdown-item v-model="query.workType" :options="typeOptions" @change="reload" />
           <van-dropdown-item v-model="query.sort" :options="sortOptions" @change="reload" />
         </van-dropdown-menu>
       </div>
 
       <!-- 四态：loading -->
-      <div v-if="loading" class="empty-wrap">
-        <div class="grid">
-          <div v-for="n in 4" :key="n" class="card sq-card">
-            <van-skeleton title :row="2" />
-          </div>
+      <div v-if="loading" class="grid">
+        <div v-for="n in 4" :key="n" class="sk-card">
+          <div class="sk-cover"></div>
+          <i class="sk-line w80"></i>
+          <i class="sk-line w50"></i>
         </div>
       </div>
 
@@ -42,41 +42,63 @@
       <!-- 四态：empty -->
       <div v-else-if="list.length === 0" class="empty-wrap">
         <van-empty image="search" :description="emptyText">
-          <div class="hint">
-            <p>广场只展示通过平台审核的作品；作品审核通过后会立即出现在这里。</p>
-          </div>
+          <div class="hint">广场只展示通过平台审核的作品；作品审核通过后会立即出现在这里。</div>
         </van-empty>
       </div>
 
-      <!-- 四态：normal：两列卡片瀑布 -->
+      <!-- 四态：normal：小红书式双列卡片 -->
       <div v-else class="list">
         <div class="grid">
-          <div v-for="w in list" :key="w.id" class="card sq-card" @click="openDetail(w.id)">
+          <article
+            v-for="(w, i) in list"
+            :key="w.id"
+            class="sq-card fl-press fl-rise"
+            :style="{ animationDelay: Math.min(i, 8) * 35 + 'ms' }"
+            @click="openDetail(w.id)"
+          >
             <div class="sq-cover">
               <img v-if="w.coverUrl" :src="w.coverUrl" alt="" loading="lazy" />
               <div v-else class="ph">
                 <van-icon :name="iconOf(w.workType)" />
               </div>
-              <span v-if="w.workType === 'VIDEO'" class="play-badge">
+
+              <span v-if="w.workType === 'VIDEO'" class="type-badge">
                 <van-icon name="play" />
+                视频
               </span>
               <span v-if="w.workType === 'VIDEO' && w.duration" class="dur">{{ w.duration }}s</span>
             </div>
-            <div class="sq-title">{{ w.title }}</div>
-            <div class="sq-author">
-              <img v-if="w.authorAvatar" :src="w.authorAvatar" alt="" class="sq-avatar" />
-              <van-icon v-else name="user-o" class="sq-avatar ph" />
-              <span class="sq-name">{{ w.authorName || '创作者' }}</span>
-              <span v-if="w.authorLevelText" class="sq-level" :class="'lv-' + (w.authorLevel || '').toLowerCase()">
-                {{ w.authorLevelText }}
-              </span>
+
+            <div class="sq-body">
+              <h3 class="sq-title">{{ w.title }}</h3>
+
+              <div class="sq-author">
+                <span class="sq-avatar">
+                  <i>{{ initialOf(w) }}</i>
+                  <img v-if="w.authorAvatar" :src="w.authorAvatar" alt="" @error="hideAvatar" />
+                </span>
+                <span class="sq-name">{{ w.authorName || '创作者' }}</span>
+                <span v-if="w.authorLevelText" class="sq-level" :class="'lv-' + (w.authorLevel || '').toLowerCase()">
+                  {{ w.authorLevelText }}
+                </span>
+              </div>
+
+              <div class="sq-meta">
+                <span class="m">
+                  <van-icon name="like-o" />
+                  {{ w.likeCount || 0 }}
+                </span>
+                <span class="m">
+                  <van-icon name="star-o" />
+                  {{ w.collectCount || 0 }}
+                </span>
+                <span class="m comment">
+                  <van-icon name="comment-o" />
+                  {{ w.commentCount || 0 }}
+                </span>
+              </div>
             </div>
-            <div class="sq-meta">
-              <span><van-icon name="good-job-o" /> {{ w.likeCount || 0 }}</span>
-              <span><van-icon name="star-o" /> {{ w.collectCount || 0 }}</span>
-              <span><van-icon name="comment-o" /> {{ w.commentCount || 0 }}</span>
-            </div>
-          </div>
+          </article>
         </div>
 
         <div class="more">
@@ -95,7 +117,7 @@ import { computed, reactive, ref, onMounted } from 'vue'
 import { getWorkSquare } from '@/features/work/api'
 import WorkDetail from '@/features/work/views/detail.vue'
 
-const emit = defineEmits(['edit-mine'])
+const emit = defineEmits(['edit-mine', 'detail-change'])
 
 /** 类型筛选（与后端 workType 对齐，空=全部） */
 const typeOptions = [
@@ -132,6 +154,15 @@ function iconOf(type) {
   if (type === 'VIDEO') return 'video-o'
   if (type === 'SCRIPT') return 'notes-o'
   return 'photo-o'
+}
+
+/** 头像首字兜底：头像加载失败时露出来，避免破图 */
+function initialOf(w) {
+  return (w.authorName || '创').slice(0, 1)
+}
+
+function hideAvatar(e) {
+  e.target.style.display = 'none'
 }
 
 async function load() {
@@ -182,11 +213,13 @@ async function loadMore() {
 function openDetail(id) {
   viewingId.value = id
   view.value = 'detail'
+  emit('detail-change', true)
 }
 
 function backToList() {
   view.value = 'list'
   viewingId.value = null
+  emit('detail-change', false)
   reload()
 }
 
@@ -194,6 +227,7 @@ function backToList() {
 function onEditMine() {
   view.value = 'list'
   viewingId.value = null
+  emit('detail-change', false)
   emit('edit-mine')
 }
 
@@ -201,12 +235,37 @@ onMounted(load)
 </script>
 
 <style scoped lang="scss">
+.square {
+  padding-bottom: 8px;
+}
+
+.sq-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--fl-gutter) 8px;
+  font-size: 11px;
+  color: var(--fl-ink-3);
+
+  b {
+    color: var(--fl-ink);
+    font-weight: 600;
+  }
+
+  .sq-tip {
+    color: var(--fl-brand);
+    background: var(--fl-soft);
+    border-radius: 999px;
+    padding: 2px 8px;
+  }
+}
+
 .filters {
-  margin: 0 12px 10px;
+  margin: 0 var(--fl-gutter) 12px;
 
   :deep(.van-dropdown-menu__bar) {
-    border-radius: 10px;
-    box-shadow: none;
+    border-radius: var(--fl-r);
+    box-shadow: var(--fl-shadow-sm);
     background: #fff;
   }
 }
@@ -218,20 +277,23 @@ onMounted(load)
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding: 0 12px;
+  gap: 12px;
+  padding: 0 var(--fl-gutter);
 }
 
 .sq-card {
   margin: 0;
-  padding: 8px;
+  padding: 0;
+  border-radius: var(--fl-r-lg);
+  overflow: hidden;
+  background: #fff;
+  box-shadow: var(--fl-shadow-sm);
 
   .sq-cover {
     position: relative;
     width: 100%;
-    aspect-ratio: 4 / 3;
-    border-radius: 8px;
-    background: #f2f3f5;
+    aspect-ratio: 3 / 4;
+    background: #f1f1f6;
     overflow: hidden;
 
     img {
@@ -246,42 +308,50 @@ onMounted(load)
       height: 100%;
       display: grid;
       place-items: center;
-      font-size: 26px;
-      color: #c8c9cc;
+      font-size: 28px;
+      color: #c8c9d6;
+      background: linear-gradient(150deg, #f7f6fd, #eef0f7);
     }
 
-    .play-badge {
+    .type-badge {
       position: absolute;
-      left: 50%;
-      top: 50%;
-      transform: translate(-50%, -50%);
-      width: 24px;
-      height: 24px;
-      border-radius: 50%;
-      background: rgba(0, 0, 0, 0.45);
+      left: 8px;
+      top: 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 10px;
+      line-height: 1;
+      padding: 4px 7px;
+      border-radius: 999px;
       color: #fff;
-      display: grid;
-      place-items: center;
-      font-size: 13px;
+      background: rgba(24, 24, 39, 0.42);
+      backdrop-filter: blur(6px);
     }
 
     .dur {
       position: absolute;
-      right: 4px;
-      bottom: 4px;
+      right: 8px;
+      bottom: 8px;
       font-size: 10px;
       color: #fff;
-      background: rgba(0, 0, 0, 0.55);
-      border-radius: 3px;
-      padding: 0 4px;
+      background: rgba(24, 24, 39, 0.5);
+      border-radius: 6px;
+      padding: 1px 6px;
+      backdrop-filter: blur(4px);
     }
   }
 
+  .sq-body {
+    padding: 9px 10px 10px;
+  }
+
   .sq-title {
-    margin-top: 8px;
+    margin: 0;
     font-size: 13.5px;
     font-weight: 600;
-    line-height: 1.4;
+    line-height: 1.42;
+    letter-spacing: -0.1px;
     overflow: hidden;
     text-overflow: ellipsis;
     display: -webkit-box;
@@ -293,25 +363,37 @@ onMounted(load)
   .sq-author {
     display: flex;
     align-items: center;
-    gap: 4px;
-    margin-top: 6px;
+    gap: 5px;
+    margin-top: 7px;
     font-size: 11px;
-    color: #646566;
+    color: var(--fl-ink-2);
     min-width: 0;
 
     .sq-avatar {
-      width: 16px;
-      height: 16px;
+      position: relative;
+      width: 18px;
+      height: 18px;
       border-radius: 50%;
-      object-fit: cover;
+      overflow: hidden;
       flex-shrink: 0;
+      background: #f1f1f6;
 
-      &.ph {
+      i {
+        position: absolute;
+        inset: 0;
         display: grid;
         place-items: center;
-        background: #f2f3f5;
-        color: #c8c9cc;
-        font-size: 11px;
+        font-style: normal;
+        font-size: 9px;
+        color: #8f8fa6;
+      }
+
+      img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
       }
     }
 
@@ -324,7 +406,7 @@ onMounted(load)
     /* O2：作者等级徽章（金牌金 / 白银银 / 青铜铜） */
     .sq-level {
       flex-shrink: 0;
-      font-size: 9.5px;
+      font-size: 9px;
       line-height: 1;
       padding: 2px 4px;
       border-radius: 4px;
@@ -349,39 +431,86 @@ onMounted(load)
 
   .sq-meta {
     display: flex;
+    align-items: center;
     gap: 10px;
-    margin-top: 6px;
-    font-size: 11px;
-    color: #969799;
+    margin-top: 7px;
+    font-size: 10.5px;
+    color: var(--fl-ink-3);
 
-    span {
+    .m {
       display: inline-flex;
       align-items: center;
       gap: 2px;
+
+      .van-icon {
+        font-size: 13px;
+      }
+    }
+
+    .comment {
+      margin-left: auto;
     }
   }
 }
 
 .more {
-  padding: 12px 16px 0;
+  padding: 14px var(--fl-gutter) 0;
 }
 
 .no-more {
   text-align: center;
-  color: #c8c9cc;
+  color: #b9b9c7;
   font-size: 11px;
-  padding: 14px 0;
+  padding: 16px 0;
 }
 
 .hint {
-  text-align: left;
+  text-align: center;
   font-size: 12px;
-  color: #969799;
+  color: var(--fl-ink-3);
   line-height: 1.8;
-  margin-top: 10px;
+  margin-top: 8px;
+}
 
-  p {
-    margin: 6px 0;
+/* 骨架屏：与真实卡片同结构（封面 + 两行文案） */
+.sk-card {
+  border-radius: var(--fl-r-lg);
+  background: #fff;
+  padding-bottom: 12px;
+  overflow: hidden;
+  box-shadow: var(--fl-shadow-sm);
+
+  .sk-cover {
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    background: linear-gradient(120deg, #f1f1f6 20%, #fafafe 40%, #f1f1f6 60%);
+    background-size: 300% 100%;
+    animation: sk-shine 1.4s ease infinite;
+  }
+
+  .sk-line {
+    display: block;
+    height: 10px;
+    border-radius: 5px;
+    margin: 9px 10px 0;
+    background: #f1f1f6;
+
+    &.w80 {
+      width: 78%;
+    }
+
+    &.w50 {
+      width: 48%;
+    }
+  }
+}
+
+@keyframes sk-shine {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
   }
 }
 </style>

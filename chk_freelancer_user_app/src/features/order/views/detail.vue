@@ -204,7 +204,7 @@
 
       <div v-if="timeline.length" class="card">
         <div class="sec-title">流转记录</div>
-        <van-steps direction="vertical" :active="timeline.length - 1" active-color="#5b4be8">
+        <van-steps direction="vertical" :active="timeline.length - 1" active-color="#6a5cff">
           <van-step v-for="(t, i) in timeline" :key="i">
             <h3 class="tl-action">{{ t.action }}</h3>
             <p class="tl-remark" v-if="t.remark">{{ t.remark }}</p>
@@ -472,8 +472,9 @@ onMounted(load)
 <style scoped lang="scss">
 .order-detail {
   min-height: 100vh;
-  padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
-  background: #f7f8fa;
+  /* 底部操作条 + Tabbar 双预留 */
+  padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+  background: var(--fl-bg);
 }
 
 .detail-body {
@@ -496,7 +497,7 @@ onMounted(load)
   .d-status {
     flex-shrink: 0;
     font-size: 11px;
-    color: #5b4be8;
+    color: #6a5cff;
     background: #f0edff;
     border-radius: 3px;
     padding: 1px 6px;
@@ -542,7 +543,7 @@ onMounted(load)
   font-weight: 600;
   margin-bottom: 12px;
   padding-left: 8px;
-  border-left: 3px solid #5b4be8;
+  border-left: 3px solid #6a5cff;
 }
 
 .prog {
@@ -601,7 +602,7 @@ onMounted(load)
     color: #323233;
 
     &.red {
-      color: #ee0a24;
+      color: #ff4d5e;
       font-size: 16px;
     }
   }
@@ -619,13 +620,13 @@ onMounted(load)
 
   .us {
     font-size: 11px;
-    color: #5b4be8;
+    color: #6a5cff;
     background: #f0edff;
     border-radius: 3px;
     padding: 1px 6px;
 
     &.warn {
-      color: #ee0a24;
+      color: #ff4d5e;
       background: #fff1f0;
     }
   }
@@ -641,7 +642,7 @@ onMounted(load)
     padding: 4px 0;
 
     .red {
-      color: #ee0a24;
+      color: #ff4d5e;
       font-weight: 600;
     }
 
@@ -665,17 +666,17 @@ onMounted(load)
       }
 
       .s-status {
-        color: #07c160;
+        color: #0e9f5b;
 
         &.bad {
-          color: #ee0a24;
+          color: #ff4d5e;
         }
       }
     }
 
     .s-reject {
       font-size: 11px;
-      color: #ee0a24;
+      color: #ff4d5e;
       line-height: 1.6;
       margin: 2px 0;
     }
@@ -717,7 +718,7 @@ onMounted(load)
     .pp-title {
       font-size: 11.5px;
       font-weight: 600;
-      color: #ee0a24;
+      color: #ff4d5e;
       margin-bottom: 4px;
     }
 
@@ -732,7 +733,7 @@ onMounted(load)
   .pkg-ok {
     margin-top: 8px;
     font-size: 11.5px;
-    color: #07c160;
+    color: #0e9f5b;
   }
 }
 
@@ -752,7 +753,7 @@ onMounted(load)
     .dp-badge {
       font-size: 10.5px;
       font-weight: 400;
-      color: #ee0a24;
+      color: #ff4d5e;
       background: #fff1f0;
       border-radius: 3px;
       padding: 1px 6px;
@@ -778,13 +779,13 @@ onMounted(load)
 
       .dp-tag {
         font-size: 10.5px;
-        color: #5b4be8;
+        color: #6a5cff;
         background: #f0edff;
         border-radius: 3px;
         padding: 1px 6px;
 
         &.rework {
-          color: #ee0a24;
+          color: #ff4d5e;
           background: #fff1f0;
         }
       }
@@ -792,7 +793,7 @@ onMounted(load)
 
     .dp-reject {
       font-size: 11px;
-      color: #ee0a24;
+      color: #ff4d5e;
       line-height: 1.6;
       margin-top: 4px;
     }
@@ -837,10 +838,13 @@ onMounted(load)
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
-  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-  background: #fff;
-  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.04);
-  z-index: 10;
+  /* 停在 Tabbar 上方，不遮挡底部导航 */
+  bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+  padding: 10px var(--fl-gutter);
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: saturate(180%) blur(14px);
+  border-top: 0.5px solid rgba(24, 24, 39, 0.06);
+  box-shadow: 0 -8px 24px rgba(40, 30, 90, 0.06);
+  z-index: 20;
 }
 </style>

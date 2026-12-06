@@ -1,4 +1,72 @@
-// 移动端全局盒模型与溢出兜底：避免 padding/border 撑宽导致 375/390/430 横向滚动
+// =============================================================================
+// 辰汇客 C 端 · 全局设计系统（O5）
+// 一处定义主色、圆角、阴影、间距与 Vant 主题变量，页面只做局部排版。
+// =============================================================================
+
+:root {
+  /* 品牌色：紫罗兰主色 + 粉紫渐变，致敬内容型产品的轻快感 */
+  --fl-brand: #6a5cff;
+  --fl-brand-2: #9d7bff;
+  --fl-brand-3: #c084fc;
+  --fl-brand-deep: #4c3ce0;
+  --fl-soft: #f1eeff;
+  --fl-soft-2: #faf8ff;
+
+  /* 文本与分隔 */
+  --fl-ink: #181827;
+  --fl-ink-2: #5b5c6e;
+  --fl-ink-3: #9b9caf;
+  --fl-line: #f0f0f5;
+
+  /* 语义色 */
+  --fl-bg: #f4f4f8;
+  --fl-card: #ffffff;
+  --fl-success: #12b76a;
+  --fl-warn: #ff8a3d;
+  --fl-danger: #ff4d5e;
+  --fl-gold: #c99a2e;
+
+  /* 渐变 */
+  --fl-grad: linear-gradient(135deg, #6a5cff 0%, #8b6dff 48%, #c084fc 100%);
+  --fl-grad-cta: linear-gradient(135deg, #6a5cff 0%, #8f6bff 100%);
+  --fl-grad-warm: linear-gradient(135deg, #ff8a3d 0%, #ff5470 100%);
+
+  /* 圆角 / 间距 / 阴影 */
+  --fl-r-sm: 10px;
+  --fl-r: 14px;
+  --fl-r-lg: 20px;
+  --fl-gutter: clamp(12px, 3.4vw, 18px);
+  --fl-shadow: 0 8px 24px rgba(58, 42, 138, 0.07), 0 1px 2px rgba(24, 24, 39, 0.04);
+  --fl-shadow-sm: 0 4px 16px rgba(58, 42, 138, 0.055), 0 1px 2px rgba(24, 24, 39, 0.03);
+  --fl-shadow-lg: 0 14px 34px rgba(72, 54, 170, 0.15);
+
+  /* Vant 主题变量：主色 / 文本 / 背景 / 圆角，全站只在这里改一次 */
+  --van-primary-color: #6a5cff;
+  --van-success-color: #12b76a;
+  --van-danger-color: #ff4d5e;
+  --van-warning-color: #ff8a3d;
+  --van-text-color: #181827;
+  --van-text-color-2: #5b5c6e;
+  --van-text-color-3: #9b9caf;
+  --van-background: #f4f4f8;
+  --van-background-2: #ffffff;
+  --van-border-color: #f0f0f5;
+  --van-radius-sm: 8px;
+  --van-radius-md: 10px;
+  --van-radius-lg: 16px;
+  --van-nav-bar-background: transparent;
+  --van-nav-bar-title-text-color: #181827;
+  --van-nav-bar-icon-color: #181827;
+  --van-cell-vertical-padding: 14px;
+  --van-cell-horizontal-padding: 16px;
+  --van-tabbar-background: #ffffff;
+  --van-tabbar-item-active-color: #6a5cff;
+  --van-tabbar-item-text-color: #9b9caf;
+  --van-tabs-bottom-bar-color: #6a5cff;
+  --van-dropdown-menu-title-active-text-color: #6a5cff;
+  --van-field-label-color: #5b5c6e;
+}
+
 *,
 *::before,
 *::after {
@@ -16,10 +84,11 @@ body,
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC',
+    'Microsoft YaHei', sans-serif;
   font-size: 14px;
-  color: #323233;
-  background: #f7f8fa;
+  color: var(--fl-ink);
+  background: var(--fl-bg);
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%; // 防止横屏/系统字号放大挤压布局
 }
@@ -33,34 +102,252 @@ body {
   min-width: 0;
 }
 
+// ---------------------------------------------------------------- 版式与卡片
 .page-head {
-  padding: 16px 16px 10px;
+  padding: 18px var(--fl-gutter) 10px;
 
   .title {
-    font-size: 19px;
-    font-weight: 600;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.4px;
+    line-height: 1.25;
   }
 
   .sub {
     font-size: 12px;
-    color: #969799;
-    margin-top: 4px;
+    color: var(--fl-ink-3);
+    margin-top: 5px;
+    line-height: 1.5;
   }
 }
 
 .card {
-  background: #fff;
-  border-radius: 10px;
-  margin: 0 12px 10px;
-  padding: 14px;
+  background: var(--fl-card);
+  border-radius: var(--fl-r);
+  margin: 0 var(--fl-gutter) 12px;
+  padding: 16px;
+  box-shadow: var(--fl-shadow-sm);
 }
 
 .empty-wrap {
-  padding: 40px 20px;
+  padding: 28px var(--fl-gutter) 32px;
+
+  .van-empty {
+    padding: 12px 0;
+  }
 }
 
 .tag-row {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+}
+
+// 胶囊标签：比旧 tag 更圆、更轻，颜色按语义分档
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: var(--fl-ink-2);
+  background: #f6f6fa;
+  white-space: nowrap;
+
+  &.brand {
+    color: var(--fl-brand);
+    background: var(--fl-soft);
+  }
+
+  &.ok {
+    color: #0e9f5b;
+    background: #e9f8f0;
+  }
+
+  &.warn {
+    color: #c47a12;
+    background: #fff5e6;
+  }
+
+  &.danger {
+    color: var(--fl-danger);
+    background: #fff0f1;
+  }
+}
+
+// ---------------------------------------------------------------- Vant 统一
+.van-nav-bar {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: saturate(180%) blur(14px);
+
+  &::after {
+    display: none;
+  }
+
+  .van-nav-bar__title {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.2px;
+  }
+
+  .van-nav-bar__text,
+  .van-icon {
+    color: var(--fl-ink);
+  }
+}
+
+// 主按钮：统一渐变 + 柔投影，禁用/朴素按钮不受影响
+.van-button--primary:not(.van-button--plain):not(.van-button--disabled) {
+  background: var(--fl-grad-cta);
+  border: 0;
+  box-shadow: 0 8px 18px rgba(106, 92, 255, 0.26);
+}
+
+.van-button--primary:not(.van-button--plain):not(.van-button--disabled):active {
+  transform: translateY(1px);
+  box-shadow: 0 4px 10px rgba(106, 92, 255, 0.22);
+}
+
+.van-button--round {
+  border-radius: 999px;
+}
+
+.van-button--plain.van-button--primary {
+  border-color: #dcd6ff;
+  color: var(--fl-brand);
+  background: #fbfaff;
+}
+
+// 下拉筛选：白底胶囊，去掉默认硬阴影
+.van-dropdown-menu__bar {
+  background: #fff;
+  box-shadow: none;
+  height: 46px;
+}
+
+.van-dropdown-menu__title {
+  font-size: 13px;
+  color: var(--fl-ink-2);
+
+  &--active {
+    color: var(--fl-brand);
+    font-weight: 600;
+  }
+}
+
+// Tabs：细指示条 + 轻字重
+.van-tabs__wrap {
+  height: 46px;
+}
+
+.van-tab {
+  font-size: 13.5px;
+  color: var(--fl-ink-3);
+}
+
+.van-tab--active {
+  color: var(--fl-ink);
+  font-weight: 600;
+}
+
+.van-tabs__line {
+  width: 20px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--fl-grad-cta);
+}
+
+.van-tabs__nav {
+  background: transparent;
+}
+
+// 表单：圆角输入、去边框
+.van-cell {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.van-cell::after {
+  border-color: var(--fl-line);
+}
+
+.van-field__label {
+  font-size: 13px;
+  color: var(--fl-ink-2);
+}
+
+.van-cell-group--inset {
+  margin: 0 var(--fl-gutter) 12px;
+  border-radius: var(--fl-r);
+  overflow: hidden;
+  box-shadow: var(--fl-shadow-sm);
+}
+
+// 骨架屏：做成卡片形状，加载态和真实卡片同宽同圆角
+.van-skeleton {
+  background: #fff;
+  border-radius: var(--fl-r);
+  margin: 0 var(--fl-gutter) 12px;
+  padding: 16px;
+  box-shadow: var(--fl-shadow-sm);
+}
+
+.van-skeleton__title,
+.van-skeleton__row {
+  background: linear-gradient(90deg, #f2f2f7 25%, #fbfbfe 37%, #f2f2f7 63%);
+  background-size: 400% 100%;
+}
+
+.van-empty__description {
+  color: var(--fl-ink-3);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.van-empty__bottom {
+  margin-top: 14px;
+}
+
+// 提示：底部有固定主操作条的页面（需求详情 / 报价 / 订单交付），隐藏悬浮铃铛，避免压住主按钮
+.app:has(.apply-bar) .msg-bell,
+.app:has(.detail-bar) .msg-bell {
+  display: none;
+}
+
+// ---------------------------------------------------------------- 动效
+@keyframes fl-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fl-rise {
+  animation: fl-rise 0.28s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+// 统一按压反馈：卡片可点时不显得“死板”
+.fl-press {
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+
+  &:active {
+    transform: scale(0.985);
+    box-shadow: var(--fl-shadow-sm);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fl-rise {
+    animation: none;
+  }
+
+  .fl-press {
+    transition: none;
+  }
 }

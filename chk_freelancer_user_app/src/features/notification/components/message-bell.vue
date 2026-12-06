@@ -114,11 +114,11 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
-/* 固定在底部 tabbar 之上：50px tabbar + 安全区 + 18px 间距，不压 tab 也不压安全区 */
+/* 固定在底部 tabbar 之上：58px tabbar + 安全区 + 16px 间距，不压 tab 也不压安全区 */
 .msg-bell {
   position: fixed;
   right: 14px;
-  bottom: calc(50px + env(safe-area-inset-bottom, 0px) + 18px);
+  bottom: calc(58px + env(safe-area-inset-bottom, 0px) + 16px);
   z-index: 90;
   width: 44px;
   height: 44px;
@@ -126,11 +126,12 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #5b4be8;
-  background: #fff;
+  color: #6a5cff;
+  background: rgba(255, 255, 255, 0.96);
   border: none;
   border-radius: 50%;
-  box-shadow: 0 4px 14px rgba(91, 75, 232, 0.18), 0 1px 4px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 8px 20px rgba(72, 54, 170, 0.18), 0 1px 4px rgba(0, 0, 0, 0.06);
+  backdrop-filter: saturate(180%) blur(8px);
   cursor: pointer;
   transition: transform 0.12s ease;
 
@@ -153,7 +154,7 @@ onBeforeUnmount(() => {
     font-weight: 600;
     line-height: 1;
     color: #fff;
-    background: #ee0a24;
+    background: #ff4d5e;
     border: 2px solid #fff;
     border-radius: 10px;
     box-sizing: border-box;
