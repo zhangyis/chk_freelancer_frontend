@@ -5,6 +5,15 @@
   <!-- 资料编辑子页（B14）：保存后回到我的页并即时刷新 -->
   <ProfileEdit v-else-if="view === 'edit'" @back="view = 'profile'" @saved="loadProfile" />
 
+  <!-- 我的邀约子页（OPT1）：不回路由，沿用既有子页模式，避免改动公共层 router -->
+  <InviteList v-else-if="view === 'invites'" @back="view = 'profile'" />
+
+  <!-- 我的整包（PKG1）：发布/审核/在售/售罄/下架/驳回全在子页内，同样不改公共层 router -->
+  <MarketList v-else-if="view === 'packages'" @back="view = 'profile'" />
+
+  <!-- 创作者经营看板（OPT7）：曝光/转化/收入/信誉趋势 + 作品表现，只读子页 -->
+  <DashboardView v-else-if="view === 'dashboard'" @back="view = 'profile'" />
+
   <div v-else class="profile-page">
     <header class="pf-head" @click="view = 'edit'">
       <i class="orb orb-a" aria-hidden="true"></i>
@@ -61,12 +70,46 @@
       <div class="credit-tip">信誉分影响等级展示与接单资格，点击查看明细与规则</div>
     </section>
 
+    <!-- OPT1：适合我的需求（匹配度 >= 门槛的招募中需求），点进去直接看「只看适合我」的大厅 -->
+    <section class="suit card" @click="gotoSuitable">
+      <div class="suit-main">
+        <span class="suit-k">
+          <van-icon name="fire-o" />
+          适合我的需求
+        </span>
+        <span class="suit-v">
+          {{ suitableEnabled ? suitableCount : '—' }}
+          <em v-if="suitableEnabled">个</em>
+        </span>
+      </div>
+      <div class="suit-sub">
+        {{ suitableEnabled ? `当前 ${totalRecruiting} 个需求招募中，按匹配度排序` : suitableHint || '完善擅长题材后即可看到匹配推荐' }}
+      </div>
+      <van-icon name="arrow" class="suit-arrow" />
+    </section>
+
     <div class="group-label">账户</div>
     <nav class="menu card">
+      <!-- OPT7：创作者经营看板入口（曝光/转化/收入/信誉趋势 + 作品表现） -->
+      <button type="button" class="menu-item" @click="view = 'dashboard'">
+        <span class="mi-ico i-dash"><van-icon name="bar-chart-o" /></span>
+        <span class="mi-label">经营看板</span>
+        <span class="mi-value">曝光 · 转化 · 收入</span>
+        <van-icon name="arrow" class="mi-arrow" />
+      </button>
+
       <button type="button" class="menu-item" @click="view = 'wallet'">
         <span class="mi-ico i-wallet"><van-icon name="balance-o" /></span>
         <span class="mi-label">钱包与结算单</span>
         <span class="mi-value"></span>
+        <van-icon name="arrow" class="mi-arrow" />
+      </button>
+
+      <!-- PKG1：C 端整包发布与「我的整包」入口 -->
+      <button type="button" class="menu-item" @click="view = 'packages'">
+        <span class="mi-ico i-pkg"><van-icon name="shop-o" /></span>
+        <span class="mi-label">我的整包</span>
+        <span class="mi-value">发布 · 审核 · 销量</span>
         <van-icon name="arrow" class="mi-arrow" />
       </button>
 
@@ -83,11 +126,19 @@
         <span class="mi-value" :class="{ hot: unread > 0 }">{{ unreadText }}</span>
         <van-icon name="arrow" class="mi-arrow" />
       </button>
+
+      <!-- OPT1：需求方定向邀请我的单子，接受 / 拒绝都在这一页 -->
+      <button type="button" class="menu-item" @click="view = 'invites'">
+        <span class="mi-ico i-invite"><van-icon name="envelop-o" /></span>
+        <span class="mi-label">我的邀约</span>
+        <span class="mi-value">需求方定向邀请</span>
+        <van-icon name="arrow" class="mi-arrow" />
+      </button>
     </nav>
 
     <div class="group-label">服务</div>
     <nav class="menu card">
-      <button type="button" class="menu-item" @click="go('/notifications?tab=1')">
+      <button type="button" class="menu-item" @click="go('/reports')">
         <span class="mi-ico i-report"><van-icon name="warning-o" /></span>
         <span class="mi-label">我的举报</span>
         <van-icon name="arrow" class="mi-arrow" />
@@ -125,13 +176,23 @@ import { useRouter } from 'vue-router'
 import { removeToken } from '@/utils/auth'
 import WalletView from '@/features/wallet/views/index.vue'
 import ProfileEdit from '@/features/profile/views/edit.vue'
+import InviteList from '@/features/match/views/invites.vue'
+import MarketList from '@/features/market/views/index.vue'
+import DashboardView from '@/features/dashboard/views/index.vue'
 import { getProfileInfo } from '@/features/profile/api'
 import { getUnreadCount } from '@/features/notification/api'
+import { getSuitableSummary } from '@/features/match/api'
 
 const router = useRouter()
 const view = ref('profile')
 const profile = ref({})
 const unread = ref(0)
+
+/* ==================== OPT1：适合我的需求 ==================== */
+const suitableEnabled = ref(false)
+const suitableCount = ref(0)
+const totalRecruiting = ref(0)
+const suitableHint = ref('')
 
 /**
  * 未读通知数（U3）：消息中心的角标；接口失败不影响页面其它内容
@@ -177,6 +238,30 @@ async function loadProfile() {
 
 loadProfile()
 loadUnread()
+loadSuitable()
+
+/** 适合我的需求数（OPT1）：接口失败或匹配未启用时只是不展示数字，不影响页面 */
+async function loadSuitable() {
+  try {
+    const data = await getSuitableSummary()
+    suitableEnabled.value = !!data?.matchEnabled
+    suitableCount.value = Number(data?.suitableCount || 0)
+    totalRecruiting.value = Number(data?.totalRecruiting || 0)
+    suitableHint.value = data?.disabledReason || ''
+  } catch (e) {
+    suitableEnabled.value = false
+  }
+}
+
+/** 进大厅并自动打开「只看适合我」 */
+function gotoSuitable() {
+  if (!suitableEnabled.value) {
+    // 未完善资料：直接去编辑页补擅长题材，比给一个空列表有用
+    view.value = 'edit'
+    return
+  }
+  router.push({ path: '/hall', query: { onlySuitable: '1' } })
+}
 
 function go(path) {
   router.push(path)
@@ -414,6 +499,65 @@ function gotoCredit() {
   letter-spacing: 0.3px;
 }
 
+/* OPT1：适合我的需求 */
+.suit {
+  position: relative;
+  margin: 10px var(--fl-gutter) 0;
+  padding: 14px 34px 13px 16px;
+  border-radius: var(--fl-r);
+  cursor: pointer;
+
+  .suit-main {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .suit-k {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--fl-ink);
+
+    .van-icon {
+      color: #ff6a3d;
+    }
+  }
+
+  .suit-v {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--fl-brand);
+    font-variant-numeric: tabular-nums;
+
+    em {
+      font-style: normal;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--fl-ink-3);
+      margin-left: 2px;
+    }
+  }
+
+  .suit-sub {
+    margin-top: 5px;
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: var(--fl-ink-3);
+  }
+
+  .suit-arrow {
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #c9c9d6;
+  }
+}
+
 .menu {
   padding: 2px 14px;
   border-radius: var(--fl-r);
@@ -451,6 +595,11 @@ function gotoCredit() {
         background: #efecff;
       }
 
+      &.i-dash {
+        color: #12b76a;
+        background: #e9f8f0;
+      }
+
       &.i-credit {
         color: #e07b1a;
         background: #fff3e4;
@@ -479,6 +628,16 @@ function gotoCredit() {
       &.i-id {
         color: #4a8f9c;
         background: #e9f7f9;
+      }
+
+      &.i-invite {
+        color: #c25bd8;
+        background: #fbeaff;
+      }
+
+      &.i-pkg {
+        color: #ff7a00;
+        background: #fff3e8;
       }
     }
 
