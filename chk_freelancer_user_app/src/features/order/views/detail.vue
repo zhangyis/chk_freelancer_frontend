@@ -110,6 +110,41 @@
                 </div>
               </div>
 
+              <div v-if="reworkMap[u.id] && reworkMap[u.id].reworkShotCount" class="rework-panel">
+                <div class="rw-title">
+                  被返工镜头（{{ reworkMap[u.id].reworkShotCount }} 个，只重交这些）
+                  <span class="rw-limit">免费返工 {{ reworkMap[u.id].reworkUsed }}/{{ reworkMap[u.id].reworkLimit }}</span>
+                </div>
+                <div v-for="r in reworkMap[u.id].shots" :key="'rw' + r.shotId" class="rw-item">
+                  <div class="rw-head">
+                    <span class="rw-no">{{ r.shotNo }}（{{ r.shotLevel }} 级）</span>
+                    <span class="rw-times">第 {{ r.reworkCount || 1 }} 次返工</span>
+                  </div>
+                  <div class="rw-reason">{{ r.rejectType || '需修改' }}：{{ r.rejectReason || '未填写说明' }}</div>
+                  <div v-if="r.versions && r.versions.length" class="rw-vers">
+                    <span
+                      v-for="v in r.versions"
+                      :key="'rv' + r.shotId + '-' + v.version"
+                      class="rw-ver"
+                      :class="v.reviewStatus ? v.reviewStatus.toLowerCase() : ''"
+                    >
+                      v{{ v.version }} · {{ versionStatus(v) }}<span v-if="v.submitTime"> · {{ datetime(v.submitTime) }}</span>
+                    </span>
+                  </div>
+                </div>
+                <div class="rw-tip">提交时只交这些镜头，未驳回镜头保持已交付状态，不影响进度与结算。</div>
+
+                <van-collapse v-if="reworkMap[u.id].versions && reworkMap[u.id].versions.length" v-model="openVersions">
+                  <van-collapse-item :name="'ver-' + u.id" :title="`本单元版本历史（${reworkMap[u.id].versions.length} 条）`">
+                    <div v-for="(v, vi) in reworkMap[u.id].versions" :key="'vrow' + vi" class="rw-vrow">
+                      <span class="rw-vno">v{{ v.version }}</span>
+                      <span class="rw-vmeta">{{ v.submitterName || '-' }} · {{ datetime(v.submitTime) }}</span>
+                      <span class="rw-vst" :class="v.reviewStatus ? v.reviewStatus.toLowerCase() : ''">{{ versionStatus(v) }}</span>
+                    </div>
+                  </van-collapse-item>
+                </van-collapse>
+              </div>
+
               <div v-if="u.canDeliver" class="pkg-panel">
                 <div class="dp-title">整包交付（推荐）</div>
                 <div class="pkg-tip">
@@ -202,6 +237,9 @@
         </van-collapse>
       </div>
 
+      <!-- OPT10：电子服务协议 + 验收单（查看/签署/下载/证据包） -->
+      <contract-panel :order-id="d.id" />
+
       <div v-if="timeline.length" class="card">
         <div class="sec-title">流转记录</div>
         <van-steps direction="vertical" :active="timeline.length - 1" active-color="#6a5cff">
@@ -236,8 +274,9 @@
 <script setup>
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { showConfirmDialog, showToast } from 'vant'
-import { getOrderDetail, confirmOrder, deliverOrder, uploadDeliverPackage } from '@/features/order/api'
+import { getOrderDetail, confirmOrder, deliverOrder, uploadDeliverPackage, getReworkOverview } from '@/features/order/api'
 import { money, datetime } from '@/shared/format'
+import ContractPanel from '@/features/contract/components/ContractPanel.vue'
 
 const props = defineProps({ orderId: { type: [Number, String], required: true } })
 const emit = defineEmits(['back', 'changed'])
@@ -266,6 +305,33 @@ function hasRework(unitId) {
 
 function reworkCount(unitId) {
   return deliverShots(unitId).filter((s) => s.status === 'REWORK').length
+}
+
+/* ============ 被返工清单 + 版本历史（OPT3） ============ */
+
+const reworkMap = reactive({})
+const openVersions = ref([])
+
+async function loadRework(unitId) {
+  if (!unitId) return
+  try {
+    reworkMap[unitId] = await getReworkOverview(props.orderId, unitId)
+  } catch (e) {
+    // 旧订单 / 无返工记录：不展示该块，不影响交付
+    reworkMap[unitId] = null
+  }
+}
+
+function loadAllRework() {
+  for (const u of units.value || []) {
+    if (u.canDeliver || u.status === 'REWORKING' || u.status === 'WAIT_ACCEPT') loadRework(u.id)
+  }
+}
+
+/** 版本状态文案 */
+function versionStatus(v) {
+  if (!v) return '-'
+  return { PASSED: '通过', REWORK: '被驳回', WAIT_ACCEPT: '待验收' }[v.reviewStatus] || v.reviewStatus
 }
 
 /** 为可交付镜头初始化表单；重交镜头带回驳回原因提示 */
@@ -435,6 +501,7 @@ async function load() {
     pkgProblems.value = []
     pkgOk.value = null
     buildDeliverForm()
+    loadAllRework()
   } catch (err) {
     // 登录过期：拦截器已提示并带 redirect 跳登录，这里不闪「加载失败」
     const expired = err?.response?.status === 401 || err?.message === '登录已过期'
@@ -846,5 +913,124 @@ onMounted(load)
   border-top: 0.5px solid rgba(24, 24, 39, 0.06);
   box-shadow: 0 -8px 24px rgba(40, 30, 90, 0.06);
   z-index: 20;
+}
+
+/* ---------- 被返工清单 + 版本历史（OPT3） ---------- */
+
+.rework-panel {
+  margin-top: 10px;
+  background: #fff7f7;
+  border: 0.5px solid #ffe0e0;
+  border-radius: 8px;
+  padding: 9px 10px;
+
+  .rw-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: #c0392b;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+
+  .rw-limit {
+    font-size: 10.5px;
+    color: #969799;
+    font-weight: 400;
+  }
+
+  .rw-item {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 0.5px dashed #ffe0e0;
+  }
+
+  .rw-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+
+    .rw-no {
+      font-family: Consolas, monospace;
+      color: #323233;
+    }
+
+    .rw-times {
+      font-size: 10.5px;
+      color: #ee0a24;
+    }
+  }
+
+  .rw-reason {
+    font-size: 11.5px;
+    color: #646566;
+    margin-top: 3px;
+    line-height: 1.6;
+  }
+
+  .rw-vers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 5px;
+  }
+
+  .rw-ver {
+    font-size: 10px;
+    color: #646566;
+    background: #fff;
+    border: 0.5px solid #eee;
+    border-radius: 3px;
+    padding: 1px 5px;
+
+    &.rework {
+      color: #ee0a24;
+      border-color: #ffd7d7;
+    }
+
+    &.passed {
+      color: #07c160;
+      border-color: #c8f0d8;
+    }
+  }
+
+  .rw-tip {
+    font-size: 10.5px;
+    color: #969799;
+    margin-top: 8px;
+    line-height: 1.6;
+  }
+
+  .rw-vrow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    padding: 4px 0;
+    border-bottom: 0.5px solid #f5f6f8;
+
+    .rw-vno {
+      font-family: Consolas, monospace;
+      color: #6a5cff;
+      min-width: 32px;
+    }
+
+    .rw-vmeta {
+      flex: 1;
+      color: #646566;
+    }
+
+    .rw-vst {
+      font-size: 10px;
+
+      &.passed {
+        color: #07c160;
+      }
+
+      &.rework {
+        color: #ee0a24;
+      }
+    }
+  }
 }
 </style>

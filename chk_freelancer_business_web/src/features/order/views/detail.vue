@@ -228,12 +228,16 @@
         </div>
       </el-col>
     </el-row>
+
+    <!-- OPT10：电子服务协议 + 验收单（查看/签署/下载/证据包） -->
+    <contract-panel :order-id="detail.id" />
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import ContractPanel from '@/features/contract/components/ContractPanel.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getOrderDetail, cancelOrder as apiCancel, finishOrder, terminateOrder } from '@/features/order/api'
 import { extendAutoAccept } from '@/features/accept/api'
