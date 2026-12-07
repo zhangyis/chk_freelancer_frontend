@@ -24,11 +24,23 @@ const service = axios.create({ baseURL: '/api/user', timeout: 20000 })
 /** 401 并发去重：同一时刻只处理一次 */
 let expiredHandling = false
 
-/** 当前页面地址（含 query/hash），登录页本身返回 null，避免 401 循环 */
+/** 当前页面地址（含 query，O15 改 hash 路由后取 # 之后的部分），登录页本身返回 null，避免 401 循环 */
 function currentRedirect() {
   const { pathname, search, hash } = window.location
-  if (!pathname || pathname.startsWith('/login')) return null
-  return pathname + search + hash
+  // hash 路由：真实业务路径在 # 之后，例如 /#/orders?x=1 -> /orders?x=1
+  const inner = hash && hash.startsWith('#') ? hash.slice(1) : ''
+  const target = inner || `${pathname || '/'}${search || ''}`
+  if (!target || target.startsWith('/login')) return null
+  return target
+}
+
+/**
+ * 登录页地址：hash 路由下必须是 `/#/login?redirect=...`，
+ * 否则 window.location.replace('/login') 会被服务端当成真实路径（静态托管直接 404 白屏）。
+ */
+function loginUrl(redirect) {
+  const base = window.location.pathname || '/'
+  return `${base}#/login?redirect=${encodeURIComponent(redirect)}`
 }
 
 /**
@@ -45,7 +57,7 @@ export function handleTokenExpired() {
   showToast('登录已过期，请重新登录')
   // 留出提示展示时间，再跳登录并带上回跳地址（交付页可凭 orderId 恢复）
   setTimeout(() => {
-    window.location.replace(`/login?redirect=${encodeURIComponent(redirect)}`)
+    window.location.replace(loginUrl(redirect))
     expiredHandling = false
   }, 600)
 }

@@ -1,6 +1,13 @@
 <template>
   <div class="detail-page">
-    <van-nav-bar title="需求详情" left-arrow @click-left="$emit('back')" />
+    <van-nav-bar title="需求详情" left-arrow @click-left="$emit('back')">
+      <template #right>
+        <!-- O15：需求也能分享到微信，落地页免登录可看 -->
+        <span v-if="d" class="share-btn" @click="shareOpen = true">
+          <van-icon name="share-o" />
+        </span>
+      </template>
+    </van-nav-bar>
 
     <div v-if="loading" class="sk-wrap">
       <div class="sk-hero"></div>
@@ -182,12 +189,16 @@
     <div v-else-if="d" class="apply-bar">
       <van-button class="ab-btn" type="primary" block round disabled>当前状态不可报价</van-button>
     </div>
+
+    <!-- O15：分享弹层（复制链接 + 二维码） -->
+    <ShareSheet v-model="shareOpen" type="demand" :id="d && d.id" :title="d && d.title" />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { getDemandDetail } from '@/features/demand/api'
+import ShareSheet from '@/features/share/components/share-sheet.vue'
 import {
   money, demandStatusText, deliverTypeText, granularityText
 } from '@/shared/format'
@@ -198,6 +209,7 @@ defineEmits(['back', 'go-apply'])
 const loading = ref(false)
 const error = ref(false)
 const d = ref(null)
+const shareOpen = ref(false)
 
 const shotPlans = computed(() => d.value?.shotPlans || [])
 const baselines = computed(() => d.value?.baselines || [])
@@ -239,6 +251,19 @@ onMounted(load)
 
 .detail-body {
   padding: 12px 0 4px;
+}
+
+/* O15：右上角分享按钮 */
+.share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #f4f4f8;
+  color: var(--fl-ink-2);
+  font-size: 15px;
 }
 
 /* ---------------------------------------------------------------- 头部摘要 */

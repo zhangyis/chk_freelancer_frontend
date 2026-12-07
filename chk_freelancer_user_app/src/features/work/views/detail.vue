@@ -1,11 +1,15 @@
 <template>
   <div class="detail">
     <van-nav-bar title="作品详情" left-arrow @click-left="$emit('back')">
-      <template v-if="data.mine" #right>
-        <span class="edit" @click="$emit('edit', data.id)">编辑</span>
-      </template>
-      <template v-else-if="data.id" #right>
-        <span class="report-link" @click="showReport = true">举报</span>
+      <template #right>
+        <div class="nav-right">
+          <!-- O15：分享入口常驻；编辑/举报按身份二选一，避免右上角堆三个按钮 -->
+          <span v-if="data.id" class="share-btn" @click="shareOpen = true">
+            <van-icon name="share-o" />
+          </span>
+          <span v-if="data.mine" class="edit" @click="$emit('edit', data.id)">编辑</span>
+          <span v-else-if="data.id" class="report-link" @click="showReport = true">举报</span>
+        </div>
       </template>
     </van-nav-bar>
 
@@ -126,6 +130,9 @@
 
     <!-- U3 举报：他人作品可举报，作者本人不显示入口 -->
     <ReportDialog v-model:show="showReport" target-type="WORK" :target-id="data.id" />
+
+    <!-- O15：分享弹层（复制链接 + 二维码） -->
+    <ShareSheet v-model="shareOpen" type="work" :id="data.id" :title="data.title" />
   </div>
 </template>
 
@@ -135,6 +142,7 @@ import { showConfirmDialog, showImagePreview, showSuccessToast } from 'vant'
 import { deleteWork, getWorkDetail } from '@/features/work/api'
 import WorkInteraction from '@/features/work/components/work-interaction.vue'
 import ReportDialog from '@/features/report/components/report-dialog.vue'
+import ShareSheet from '@/features/share/components/share-sheet.vue'
 import { datetime } from '@/shared/format'
 
 const props = defineProps({
@@ -147,6 +155,7 @@ const removing = ref(false)
 const error = ref(false)
 const data = ref({})
 const showReport = ref(false)
+const shareOpen = ref(false)
 
 const images = computed(() =>
   (data.value.assets || []).filter((a) => a.assetType === 'IMAGE' && a.url)
@@ -223,6 +232,25 @@ onMounted(load)
   font-size: 14px;
   color: var(--fl-brand);
   font-weight: 500;
+}
+
+/* O15：右上角「分享 + 编辑/举报」，375 宽下也不挤压标题 */
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  .share-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #f4f4f8;
+    color: var(--fl-ink-2);
+    font-size: 15px;
+  }
 }
 
 .report-link {
