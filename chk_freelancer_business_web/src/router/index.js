@@ -7,7 +7,7 @@ import { getToken } from '@/utils/auth'
 const Layout = () => import('@/layout/index.vue')
 
 const router = createRouter({
-  history: createWebHistory(),
+  history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
       path: '/login',
