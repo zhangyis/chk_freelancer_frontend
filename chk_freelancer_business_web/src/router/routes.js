@@ -105,7 +105,7 @@ export const menuRoutes = [
       {
         path: '/finance',
         name: 'Finance',
-        meta: { title: '开票与对账', icon: 'Money', perm: 'invoice.view' },
+        meta: { title: '财务对账', icon: 'Money', perm: 'finance.view' },
         component: () => import('@/features/finance/views/index.vue')
       }
     ]

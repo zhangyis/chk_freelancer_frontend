@@ -38,6 +38,8 @@ export const menuRoutes = [
   {
     meta: { title: '财务', icon: 'Money' },
     children: [
+      // OPT9：财务对账中心（月度账单 / 流水 / 发票 / 差异 / 导出）
+      { path: '/finance/recon', meta: { title: '财务对账', icon: 'Money' }, component: () => import('@/features/finance/views/recon.vue') },
       { path: '/finance/service-fee', meta: { title: '平台服务费', icon: 'Coin' }, component: () => import('@/features/finance/views/service-fee.vue') },
       { path: '/finance/settlement', meta: { title: '结算流水', icon: 'Wallet' }, component: () => import('@/features/finance/views/transaction.vue') },
       { path: '/finance/invoice', meta: { title: '发票列表', icon: 'Tickets' }, component: () => import('@/features/finance/views/invoice.vue') },
