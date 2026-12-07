@@ -72,34 +72,16 @@
       <el-tab-pane label="成员与权限" name="members">
         <div class="tab-head">
           <span class="tip">主账号拥有全部权限；发布员、采购审批员、验收员三者分离，资金动作必须由审批员执行</span>
-          <el-button type="primary" size="small" v-perm="'member.manage'" @click="memberVisible = true">
-            添加成员
-          </el-button>
         </div>
-        <el-table :data="members" size="small">
-          <el-table-column prop="name" label="姓名" width="120" />
-          <el-table-column prop="mobile" label="手机号" width="140" />
-          <el-table-column label="角色" width="150">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.owner ? 'danger' : 'primary'" effect="plain">
-                {{ row.roleName }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="roleDesc" label="权限范围" />
-          <el-table-column label="加入时间" width="150">
-            <template #default="{ row }">{{ datetime(row.joinTime) }}</template>
-          </el-table-column>
-          <el-table-column label="操作" width="140" align="right">
-            <template #default="{ row }">
-              <template v-if="!row.owner">
-                <el-button link type="primary" v-perm="'member.manage'" @click="changeRole(row)">改角色</el-button>
-                <el-button link type="danger" v-perm="'member.manage'" @click="remove(row)">移除</el-button>
-              </template>
-              <span v-else class="text-muted tiny">主账号</span>
-            </template>
-          </el-table-column>
-        </el-table>
+        <el-alert type="info" :closable="false" show-icon class="mb12">
+          <template #title>
+            成员与角色已独立成页：左侧「企业中心 → 成员管理 / 角色权限」可邀请成员、停用移除、自定义角色与权限点
+          </template>
+        </el-alert>
+        <el-button v-perm="'member.manage'" type="primary" plain @click="$router.push('/enterprise/members')">
+          前往成员管理
+        </el-button>
+        <el-button v-perm="'role.manage'" plain @click="$router.push('/enterprise/roles')">前往角色权限</el-button>
       </el-tab-pane>
 
       <el-tab-pane label="审核流水" name="logs">
@@ -189,28 +171,7 @@
       </template>
     </el-dialog>
 
-    <!-- 添加成员 -->
-    <el-dialog v-model="memberVisible" title="添加成员" width="440px">
-      <el-form :model="memberForm" label-width="80px">
-        <el-form-item label="姓名" required>
-          <el-input v-model="memberForm.name" />
-        </el-form-item>
-        <el-form-item label="手机号" required>
-          <el-input v-model="memberForm.mobile" maxlength="11" />
-        </el-form-item>
-        <el-form-item label="角色" required>
-          <el-select v-model="memberForm.roleCode" style="width: 100%">
-            <el-option label="需求发布员（发需求）" value="PUBLISHER" />
-            <el-option label="采购审批员（给单付款）" value="APPROVER" />
-            <el-option label="验收员（验收争议）" value="REVIEWER" />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="memberVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="saveMember">添加</el-button>
-      </template>
-    </el-dialog>
+    <!-- 添加成员已迁移到「成员管理」页（OPT6） -->
   </div>
 </template>
 
@@ -218,8 +179,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  getEnterprise, updateEnterprise, submitVerify as apiSubmitVerify,
-  getVerifyLogs, getMembers, addMember, updateMemberRole, removeMember
+  getEnterprise, updateEnterprise, submitVerify as apiSubmitVerify, getVerifyLogs
 } from '@/features/enterprise/api'
 import { datetime } from '@/utils/format'
 
@@ -227,13 +187,10 @@ const loading = ref(false)
 const saving = ref(false)
 const tab = ref('profile')
 const ent = ref({})
-const members = ref([])
 const logs = ref([])
 const editVisible = ref(false)
-const memberVisible = ref(false)
 
 const form = reactive({})
-const memberForm = reactive({ name: '', mobile: '', roleCode: 'PUBLISHER' })
 
 const statusType = computed(() => {
   return { PASSED: 'success', PENDING: 'warning', REJECTED: 'danger', FROZEN: 'danger' }[ent.value.status] || 'info'
@@ -247,7 +204,6 @@ async function load() {
   loading.value = true
   try {
     ent.value = await getEnterprise()
-    members.value = await getMembers()
     logs.value = await getVerifyLogs()
   } finally {
     loading.value = false
@@ -287,37 +243,6 @@ async function submitVerify() {
   await ElMessageBox.confirm('确认提交主体审核？审核期间不能发布需求。', '提交审核', { type: 'warning' })
   await apiSubmitVerify()
   ElMessage.success('已提交，等待平台审核')
-  load()
-}
-
-async function saveMember() {
-  saving.value = true
-  try {
-    await addMember(memberForm)
-    ElMessage.success('已添加')
-    memberVisible.value = false
-    memberForm.name = ''
-    memberForm.mobile = ''
-    load()
-  } finally {
-    saving.value = false
-  }
-}
-
-async function changeRole(row) {
-  const { value } = await ElMessageBox.prompt('输入新角色：PUBLISHER / APPROVER / REVIEWER', `修改 ${row.name} 的角色`, {
-    inputValue: row.roleCode,
-    inputValidator: (v) => ['PUBLISHER', 'APPROVER', 'REVIEWER'].includes(v) || '角色不合法'
-  })
-  await updateMemberRole(row.id, { roleCode: value })
-  ElMessage.success('已修改')
-  load()
-}
-
-async function remove(row) {
-  await ElMessageBox.confirm(`确定移除成员 ${row.name}？`, '移除成员', { type: 'warning' })
-  await removeMember(row.id)
-  ElMessage.success('已移除')
   load()
 }
 

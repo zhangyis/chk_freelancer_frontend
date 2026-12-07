@@ -20,6 +20,7 @@ export const menuRoutes = [
     children: [
       { path: '/audit/subject', meta: { title: '主体认证', icon: 'OfficeBuilding' }, component: () => import('@/features/enterprise/views/list.vue') },
       { path: '/audit/work', meta: { title: '作品审核', icon: 'Picture' }, component: () => import('@/features/work/views/list.vue') },
+      { path: '/audit/package', meta: { title: '整包审核', icon: 'GoodsFilled' }, component: () => import('@/features/package/views/list.vue') },
       { path: '/audit/demand', meta: { title: '需求审核', icon: 'Document' }, component: () => import('@/features/demand/views/list.vue') },
       { path: '/audit/ip', meta: { title: 'IP 授权核验', icon: 'Key' }, component: () => import('@/features/error/views/Placeholder.vue') },
       { path: '/audit/report', meta: { title: '举报处理', icon: 'Warning' }, component: () => import('@/features/report/views/list.vue') },
@@ -62,7 +63,7 @@ export const menuRoutes = [
       { path: '/system/mq', meta: { title: 'MQ 配置', icon: 'Connection' }, component: () => import('@/features/mq/views/config.vue') },
       { path: '/system/mq-message', meta: { title: '消息记录', icon: 'Message' }, component: () => import('@/features/mq/views/message.vue') },
       { path: '/system/role', meta: { title: '角色与权限', icon: 'Lock' }, component: () => import('@/features/error/views/Placeholder.vue') },
-      { path: '/system/log', meta: { title: '操作日志', icon: 'Memo' }, component: () => import('@/features/error/views/Placeholder.vue') }
+      { path: '/system/log', meta: { title: '操作日志', icon: 'Memo' }, component: () => import('@/features/auditlog/views/list.vue') }
     ]
   }
 ]

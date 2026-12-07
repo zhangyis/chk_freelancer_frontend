@@ -89,6 +89,20 @@ export const menuRoutes = [
         component: () => import('@/features/enterprise/views/index.vue')
       },
       {
+        // OPT6：成员管理（邀请/停用/移除/详情），权限点 member.manage
+        path: '/enterprise/members',
+        name: 'EnterpriseMembers',
+        meta: { title: '成员管理', icon: 'User', perm: 'member.manage' },
+        component: () => import('@/features/enterprise/views/members.vue')
+      },
+      {
+        // OPT6：角色与权限点自定义，权限点 role.manage
+        path: '/enterprise/roles',
+        name: 'EnterpriseRoles',
+        meta: { title: '角色权限', icon: 'Lock', perm: 'role.manage' },
+        component: () => import('@/features/enterprise/views/roles.vue')
+      },
+      {
         path: '/finance',
         name: 'Finance',
         meta: { title: '开票与对账', icon: 'Money', perm: 'invoice.view' },
