@@ -16,6 +16,17 @@ export const submitReport = (data) => request.post('/report/submit', data)
 /** 我提交的举报分页：{ pageNum, pageSize, status } */
 export const getMyReportPage = (params) => request.post('/report/page', params)
 
+/** 我的举报详情：{ id } → 状态 / 处理结果 / 时间线（OPT5） */
+export const getReportDetail = (data) => request.post('/report/detail', data)
+
+/** 举报状态筛选与服务端 status 码一致 */
+export const REPORT_STATUS_TAG = {
+  PENDING: '待处理',
+  PROCESSING: '处理中',
+  APPROVED: '已处置',
+  REJECTED: '已驳回'
+}
+
 /* -------------------- 申诉（U6） -------------------- */
 
 /** 申诉页选项：{ appealDays, reasonMaxChars, reviewSlaHours } */

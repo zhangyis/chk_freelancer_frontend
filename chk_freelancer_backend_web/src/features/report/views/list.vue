@@ -200,7 +200,7 @@
               <el-form-item>
                 <el-button type="primary" :loading="submitting" @click="submit">提交处理</el-button>
                 <span class="hint">
-                  成立后会：扣被处置方信誉分、重算作品权重、下架/隐藏（按处置动作）、通知双方
+                  成立后会：扣被处置方信誉分、重算作品权重、下架/隐藏（按处置动作）、通知双方（文案与开关见「配置 → 通知模板」，OPT5）
                 </span>
               </el-form-item>
             </el-form>

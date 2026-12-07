@@ -49,6 +49,19 @@
       </div>
     </div>
 
+    <!-- OPT5：治理入口（举报进度 / 申诉倒计时） -->
+    <div class="card links">
+      <button type="button" class="link" @click="router.push('/reports')">
+        <van-icon name="warning-o" />
+        我的举报
+      </button>
+      <span class="divider" />
+      <button type="button" class="link" @click="router.push('/appeals')">
+        <van-icon name="shield-o" />
+        争议与申诉
+      </button>
+    </div>
+
     <!-- 规则 -->
     <van-cell-group inset title="加扣分规则">
       <van-cell v-for="(r, i) in o.rules || []" :key="i" :title="r.title" :label="r.desc" :value="r.scoreText" />
@@ -79,6 +92,10 @@
           <div class="log-main">
             <div class="log-title">{{ row.sourceText }}</div>
             <div class="log-remark">{{ row.remark || '—' }}</div>
+            <div v-if="row.refTitle" class="log-ref" @click="openRef(row)">
+              <van-icon name="link-o" />
+              <span>{{ row.refTypeText }}：{{ row.refTitle }}</span>
+            </div>
             <div class="log-time">{{ row.createdTime || '' }}</div>
           </div>
           <div class="log-side">
@@ -106,6 +123,7 @@ const SOURCE_TABS = [
   { label: '加分', value: 'GOOD_WORK' },
   { label: '违规扣分', value: 'VIOLATION' },
   { label: '申诉回滚', value: 'APPEAL_REVOKE' },
+  { label: '信誉恢复', value: 'RECOVER' },
   { label: '订单履约', value: 'ARCHIVE' }
 ]
 
@@ -120,6 +138,12 @@ const error = ref(false)
 function back() {
   if (window.history.length > 1) router.back()
   else router.replace('/profile')
+}
+
+/** 关联对象跳转（OPT5）：作品 → 我的作品、订单 → 订单详情、举报工单 → 举报详情 */
+function openRef(row) {
+  if (!row.refPath) return
+  router.push(row.refPath)
 }
 
 function fmtSign(v) {
@@ -289,6 +313,31 @@ onMounted(() => {
   padding: 18px 0;
 }
 
+.links {
+  display: flex;
+  align-items: center;
+  padding: 10px 6px;
+
+  .link {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    background: none;
+    border: none;
+    font-size: 13px;
+    color: #5b4be8;
+    padding: 4px 0;
+  }
+
+  .divider {
+    width: 1px;
+    height: 14px;
+    background: #ebedf0;
+  }
+}
+
 .log {
   display: flex;
   align-items: flex-start;
@@ -315,6 +364,22 @@ onMounted(() => {
     color: #646566;
     margin-top: 3px;
     line-height: 1.5;
+  }
+
+  .log-ref {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-top: 4px;
+    font-size: 11.5px;
+    color: #5b4be8;
+    max-width: 100%;
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
 
   .log-time {

@@ -80,7 +80,7 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" width="230" align="right">
+        <el-table-column label="操作" width="290" align="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="$router.push(`/demand/detail/${row.id}`)">详情</el-button>
 
@@ -105,6 +105,9 @@
             >
               编辑
             </el-button>
+
+            <!-- 一键复刻发布（OPT2）：复制字段新开草稿，标题加后缀，草稿态不直接发布 -->
+            <el-button v-perm="'demand.publish'" link type="primary" @click="replicate(row)">复刻</el-button>
 
             <el-dropdown v-if="moreActions(row).length" trigger="click" @command="(c) => onCommand(c, row)">
               <el-button link type="primary" style="margin-left: 12px">更多</el-button>
@@ -141,7 +144,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
-import { getDemandPage, closeDemand, copyDemand, deleteDemand, getOptions, getApplyStat } from '@/features/demand/api'
+import { getDemandPage, closeDemand, copyDemand, deleteDemand, getOptions, getApplyStat, replicateDemand } from '@/features/demand/api'
 import { money, demandStatusType } from '@/utils/format'
 
 const router = useRouter()
@@ -172,6 +175,36 @@ function moreActions(row) {
 
 function goApply(row) {
   router.push({ path: '/apply', query: { demandId: row.id } })
+}
+
+/**
+ * 一键复刻发布（OPT2）：复制原需求全部字段新开一张草稿，标题加后缀，
+ * 草稿不会直接对外，跳编辑页确认标题与关键字段后再发布。
+ */
+async function replicate(row) {
+  let suffix = '（复刻）'
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `将复制「${row.title}」的全部字段（含镜头配比、验收粒度、交付要求、一致性基准）新开一张草稿；草稿不会直接发布，可改完再发。`,
+      '一键复刻发布',
+      {
+        confirmButtonText: '生成草稿',
+        cancelButtonText: '取消',
+        inputValue: suffix,
+        inputPlaceholder: '标题后缀，例如（第二季）'
+      }
+    )
+    suffix = (value || '').trim()
+  } catch (e) {
+    return
+  }
+  try {
+    const id = await replicateDemand(row.id, suffix)
+    ElMessage.success('已生成新草稿，确认标题后即可发布')
+    router.push(`/demand/create?id=${id}`)
+  } catch (e) {
+    // 拦截器已提示
+  }
 }
 
 async function onCommand(cmd, row) {

@@ -22,6 +22,18 @@ export const extendAutoAccept = (data) => request.post('/accept/extend', data)
 export const getDeliverPackage = (orderId, unitId) =>
   request.get(`/order/${orderId}/unit/${unitId}/package/latest`)
 
+/* ==================== OPT3：交付版本 vs 返工追溯 ==================== */
+
+/** 镜头交付版本历史（v1/v2/v3…，含每版文件、提交人、验收结论） */
+export const getShotVersions = (shotId) => request.post('/accept/shot/versions', { shotId })
+
+/** 新旧版本对比：fromVersion/toVersion 缺省时后端取「最新 vs 上一版」 */
+export const compareShotVersions = (data) => request.post('/accept/shot/compare', data)
+
+/** 返工记录（按轮次：谁、何时、哪一镜、意见、免费/付费） */
+export const getReworkRecords = (orderId, unitId) =>
+  request.post('/accept/rework/records', { orderId, unitId })
+
 /**
  * 下载交付包 ZIP（B26）
  * 二进制流不走统一 JSON 拦截器，单独用 axios 带 token 请求，再由前端触发保存。

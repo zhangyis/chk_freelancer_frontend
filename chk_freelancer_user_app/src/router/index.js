@@ -17,6 +17,8 @@ const routes = [
     meta: { title: '消息中心' }
   },
   { path: '/credit', component: () => import('@/features/credit/views/index.vue'), meta: { title: '信誉分' } },
+  { path: '/reports', component: () => import('@/features/report/views/mine.vue'), meta: { title: '我的举报' } },
+  { path: '/reports/:id', component: () => import('@/features/report/views/detail.vue'), meta: { title: '举报详情' } },
   { path: '/appeals', component: () => import('@/features/report/views/appeal.vue'), meta: { title: '我的申诉' } },
   { path: '/profile', component: () => import('@/features/wallet/views/profile.vue'), meta: { title: '我的' } },
 

@@ -7,8 +7,29 @@
           {{ editing ? '修改后保存，正在招募的需求会立即更新' : '分 4 步填完，镜头配比一改就出参考预算' }}
         </div>
       </div>
-      <el-button text @click="$router.push('/demand/list')">返回列表</el-button>
+      <div class="head-actions">
+        <template v-if="!editing">
+          <el-button :icon="Files" @click="templateDrawer?.open()">从模板发单</el-button>
+          <el-button :icon="CollectionTag" @click="openSaveTemplate">存为模板</el-button>
+        </template>
+        <el-button text @click="$router.push('/demand/list')">返回列表</el-button>
+      </div>
     </div>
+
+    <!-- 从模板回填后的提示：标题重填 / 字典项失效 / 必填缺失都逐条列出，不静默丢字段 -->
+    <el-alert v-if="templateNotices.length" type="warning" :closable="false" show-icon class="notice-bar">
+      <template #title>
+        <div class="notice-head">
+          <span>模板已回填，以下 {{ templateNotices.length }} 处需要你确认</span>
+          <el-button text type="primary" size="small" @click="templateNotices = []">知道了</el-button>
+        </div>
+      </template>
+      <ul class="notice-list">
+        <li v-for="(n, i) in templateNotices" :key="i">
+          <b>{{ n.label }}</b>：{{ n.tip }}<span v-if="n.value" class="notice-val">（原值：{{ n.value }}）</span>
+        </li>
+      </ul>
+    </el-alert>
 
     <el-alert v-if="draftRestoredAt && !editing" type="success" :closable="false" show-icon class="draft-bar">
       <template #title>
@@ -489,6 +510,36 @@
         </template>
       </div>
     </el-form>
+
+    <!-- 存为模板：只存表单内容，标题按项目重填 -->
+    <el-dialog v-model="tplDialog" title="存为模板" width="440px" append-to-body>
+      <el-form label-width="86px">
+        <el-form-item label="模板名称" required>
+          <el-input
+            v-model="tplForm.name"
+            maxlength="50"
+            show-word-limit
+            placeholder="例如：女频古装·9:16·区间结算"
+          />
+        </el-form-item>
+        <el-form-item label="可见范围">
+          <el-radio-group v-model="tplForm.scope">
+            <el-radio value="PRIVATE">仅自己</el-radio>
+            <el-radio value="ENTERPRISE">本企业共享</el-radio>
+          </el-radio-group>
+        </el-form-item>
+      </el-form>
+      <div class="hint">
+        保存当前 4 步表单的全部字段（镜头配比、验收粒度、交付要求、一致性基准等）；
+        标题属于项目信息，从模板发单时需要重新填写。
+      </div>
+      <template #footer>
+        <el-button @click="tplDialog = false">取消</el-button>
+        <el-button type="primary" :loading="tplSaving" @click="submitTemplate">保存模板</el-button>
+      </template>
+    </el-dialog>
+
+    <DemandTemplateDrawer ref="templateDrawer" @pick="applyTemplate" />
   </div>
 </template>
 
@@ -496,10 +547,11 @@
 import { ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus } from '@element-plus/icons-vue'
-import { getOptions, estimate, saveDemand, getDemandDetail } from '@/features/demand/api'
+import { Plus, Files, CollectionTag } from '@element-plus/icons-vue'
+import { getOptions, estimate, saveDemand, getDemandDetail, saveDemandTemplate, fillTemplate } from '@/features/demand/api'
 import { money } from '@/utils/format'
 import FieldLabel from '@/features/demand/components/FieldLabel.vue'
+import DemandTemplateDrawer from '@/features/demand/components/DemandTemplateDrawer.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -575,6 +627,85 @@ function blankForm() {
 }
 
 const form = reactive(blankForm())
+
+/* ==================== 需求模板（OPT2） ==================== */
+
+const templateDrawer = ref()
+/** 从模板回填后需要用户确认的字段提示（标题重填 / 字典失效 / 必填缺失） */
+const templateNotices = ref([])
+const tplDialog = ref(false)
+const tplSaving = ref(false)
+const tplForm = reactive({ name: '', scope: 'ENTERPRISE' })
+
+/** 默认模板名按「题材 + 环节 + 镜头量」拼，省得每次手写 */
+function defaultTemplateName() {
+  const theme = [form.themeGroup, form.theme].filter(Boolean).join('')
+  const parts = [theme, nameOf(options.value.deliverTypes, form.deliverType)]
+  if (shotTotal.value > 0) parts.push(`${shotTotal.value} 镜`)
+  return parts.filter(Boolean).join('·').slice(0, 50)
+}
+
+function openSaveTemplate() {
+  tplForm.name = defaultTemplateName()
+  tplDialog.value = true
+}
+
+async function submitTemplate() {
+  const name = (tplForm.name || '').trim()
+  if (!name) {
+    ElMessage.warning('请填写模板名称')
+    return
+  }
+  tplSaving.value = true
+  try {
+    // id / draft 由后端清洗，这里显式置空，避免把当前需求主键带进模板
+    await saveDemandTemplate({
+      name,
+      scope: tplForm.scope,
+      form: { ...form, id: null, draft: null }
+    })
+    tplDialog.value = false
+    ElMessage.success('已存为模板，可在「从模板发单」里选用')
+  } catch (e) {
+    // 拦截器已提示
+  } finally {
+    tplSaving.value = false
+  }
+}
+
+/**
+ * 用模板回填 4 步表单：先整体归零再逐字段覆盖，
+ * 缺字段时保留页面默认值，失效字段由后端在 notices 里逐条说明。
+ */
+async function applyTemplate(t) {
+  try {
+    const data = await fillTemplate(t.id)
+    const f = data.form || {}
+    Object.assign(form, blankForm())
+    Object.keys(form).forEach((k) => {
+      const v = f[k]
+      if (v !== undefined && v !== null) form[k] = v
+    })
+    form.id = null
+    form.baselines = Array.isArray(f.baselines)
+      ? f.baselines.map((b, i) => ({
+        fileType: b.fileType || 'CHARACTER',
+        name: b.name || '',
+        fileUrl: b.fileUrl || '',
+        remark: b.remark || '',
+        sort: b.sort == null ? i : b.sort
+      }))
+      : []
+    templateNotices.value = data.notices || []
+    clearLocalDraft()
+    step.value = 0
+    formRef.value?.clearValidate()
+    recalc()
+    ElMessage.success(`已按模板「${data.name}」回填，请核对提示项后再发布`)
+  } catch (e) {
+    // 拦截器已提示
+  }
+}
 
 /* ==================== 校验规则 ==================== */
 
@@ -995,6 +1126,39 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+// 从模板回填后的提示条：逐条列出需要重选 / 重填的字段
+.notice-bar {
+  margin-bottom: 12px;
+
+  .notice-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .notice-list {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    font-size: 12.5px;
+    line-height: 1.9;
+
+    li {
+      list-style: disc;
+    }
+  }
+
+  .notice-val {
+    color: #a0a6b8;
+  }
+}
+
 .steps {
   background: #fff;
   border-radius: 8px;

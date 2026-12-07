@@ -32,6 +32,16 @@
         </van-button>
       </div>
 
+      <!-- AUTH1：登录前必须勾选协议（协议内容走弹窗，不新增路由） -->
+      <div class="agree">
+        <van-checkbox v-model="agree" icon-size="15px" shape="square">
+          <span class="agree-text">
+            我已阅读并同意<span class="link" @click.stop="openAgreement('user')">《用户协议》</span>与<span
+              class="link" @click.stop="openAgreement('privacy')">《隐私政策》</span>
+          </span>
+        </van-checkbox>
+      </div>
+
       <div class="wechat-entry">
         <van-divider>其他登录方式</van-divider>
         <van-button plain block round class="wechat-btn" :loading="wechatLoading" @click="onWechatLogin">
@@ -63,6 +73,11 @@
         <van-field v-model="bindMobile" label="手机号" placeholder="请输入手机号" maxlength="11" />
       </div>
     </van-dialog>
+
+    <!-- 协议弹窗：登录页内自包含，不新增路由 -->
+    <van-dialog v-model:show="agreementVisible" :title="agreementTitle" confirm-button-text="我知道了">
+      <div class="agreement-body" v-html="agreementHtml" />
+    </van-dialog>
   </div>
 </template>
 
@@ -81,6 +96,35 @@ const mode = ref('password')
 const form = reactive({ mobile: '13900000001', password: '123456', code: '' })
 const countdown = ref(0)
 let timer = null
+
+// AUTH1：协议勾选（登录/验证码登录都必须先同意），协议内容走弹窗
+const agree = ref(false)
+const agreementVisible = ref(false)
+const agreementTitle = ref('用户协议')
+const agreementHtml = ref('')
+const AGREEMENTS = {
+  user: {
+    title: '辰汇客用户协议（摘要）',
+    html: '<p>1. 您在辰汇客注册并使用接单服务，需保证提交的作品、报价与实名信息真实有效。</p>'
+      + '<p>2. 平台仅提供需求撮合、资金托管与验收工具，订单交付与验收以双方确认的镜头清单为准。</p>'
+      + '<p>3. 严禁盗用他人作品、虚假报价、恶意刷量；违规账号平台有权限制功能并扣减信誉分。</p>'
+      + '<p>4. 完整条款以平台公示的正式协议为准。</p>'
+  },
+  privacy: {
+    title: '辰汇客隐私政策（摘要）',
+    html: '<p>1. 我们仅收集登录与服务必需的信息：手机号、实名资料、作品与订单数据。</p>'
+      + '<p>2. 手机号用于登录验证与订单通知，页面展示默认脱敏。</p>'
+      + '<p>3. 未经您同意，不会将个人信息提供给第三方，法律法规另有规定的除外。</p>'
+      + '<p>4. 完整条款以平台公示的正式政策为准。</p>'
+  }
+}
+
+function openAgreement(kind) {
+  const item = AGREEMENTS[kind] || AGREEMENTS.user
+  agreementTitle.value = item.title
+  agreementHtml.value = item.html
+  agreementVisible.value = true
+}
 
 // 微信登录（预留 mock）：wechatCode 为 SDK 授权回调 code；mock 模式用可控 code
 const wechatLoading = ref(false)
@@ -135,6 +179,10 @@ async function onSubmit() {
   if (loading.value) return
   if (!/^1[3-9]\d{9}$/.test(form.mobile)) {
     showToast('手机号格式不正确')
+    return
+  }
+  if (!agree.value) {
+    showToast('请先阅读并同意《用户协议》与《隐私政策》')
     return
   }
   loading.value = true
@@ -264,6 +312,34 @@ function finishLogin(vo) {
 
 .sms-btn {
   min-width: 108px;
+}
+
+.agree {
+  padding: 12px 16px 0;
+  --van-checkbox-size: 15px;
+
+  .agree-text {
+    font-size: 11.5px;
+    color: #969799;
+    line-height: 1.6;
+  }
+
+  .link {
+    color: #5b4be8;
+  }
+}
+
+.agreement-body {
+  padding: 8px 16px 12px;
+  max-height: 46vh;
+  overflow-y: auto;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: #646566;
+
+  p {
+    margin: 0 0 8px;
+  }
 }
 
 .wechat-entry {

@@ -90,6 +90,97 @@
           </div>
         </div>
 
+        <div class="page-card mb14">
+          <div class="card-title">
+            匹配创作者（TopN）
+            <span class="title-tip">按题材 / 画风 / 标签 / 历史品类 / 信誉 / 活跃度综合排序</span>
+          </div>
+
+          <div class="match-actions">
+            <el-input
+              v-model="inviteNote"
+              size="small"
+              maxlength="300"
+              show-word-limit
+              placeholder="邀约附言（可选），例如：这个题材你之前做过，想请你接"
+              style="max-width: 460px"
+            />
+            <el-button
+              type="primary"
+              size="small"
+              :loading="inviting"
+              :disabled="!selected.length || !canInvite"
+              @click="submitInvite"
+            >
+              定向邀约{{ selected.length ? `（${selected.length}）` : '' }}
+            </el-button>
+          </div>
+
+          <el-table
+            v-if="matchList.length"
+            :data="matchList"
+            size="small"
+            row-key="creatorId"
+            @selection-change="onSelectionChange"
+          >
+            <el-table-column type="selection" width="42" :selectable="rowSelectable" />
+            <el-table-column label="匹配度" width="110">
+              <template #default="{ row }">
+                <div class="score-cell">
+                  <b :class="scoreClass(row.matchScore)">{{ row.matchScore }}</b>
+                  <div class="score-bar">
+                    <i :style="{ width: (row.matchScore || 0) + '%' }"></i>
+                  </div>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="创作者" min-width="170">
+              <template #default="{ row }">
+                <div class="creator-cell">
+                  <el-avatar :size="28">{{ (row.nickname || '?').slice(0, 1) }}</el-avatar>
+                  <div class="cc-main">
+                    <div class="cc-name">
+                      {{ row.nickname }}
+                      <el-tag size="small" effect="plain">{{ row.levelDesc }}</el-tag>
+                    </div>
+                    <div class="cc-tags">{{ row.styleTags || '未填写擅长标签' }}</div>
+                  </div>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="推荐理由" min-width="200">
+              <template #default="{ row }">
+                <span v-for="(r, i) in row.matchReasons || []" :key="i" class="reason-chip">{{ r }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="信誉 / 完成" width="110">
+              <template #default="{ row }">
+                <div class="mono-small">{{ row.creditScore }} 分</div>
+                <div class="mono-small muted">{{ row.finishedOrders || 0 }} 单</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="产能" min-width="150">
+              <template #default="{ row }">
+                <span :class="row.capacityCovered ? 'ok-text' : 'warn-text'">{{ row.capacityTip }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="邀约状态" width="110">
+              <template #default="{ row }">
+                <el-tag v-if="row.inviteStatus" size="small" :type="inviteTagType(row.inviteStatus)">
+                  {{ row.inviteStatusDesc }}
+                </el-tag>
+                <span v-else class="muted">未邀约</span>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <el-empty
+            v-else-if="!matchLoading"
+            description="暂无匹配创作者（匹配参数未配置或尚无创作者入驻）"
+            :image-size="60"
+          />
+        </div>
+
         <div class="page-card">
           <div class="card-title">交付与商务</div>
           <el-descriptions :column="2" border size="small">
@@ -144,6 +235,28 @@
           </el-button>
         </div>
 
+        <div class="page-card mb14">
+          <div class="card-title">邀约进度</div>
+          <div v-if="invites.length" class="invite-list">
+            <div v-for="it in invites" :key="it.id" class="invite-row">
+              <div class="ir-head">
+                <span class="ir-name">{{ it.nickname }}</span>
+                <el-tag size="small" :type="inviteTagType(it.status)">{{ it.statusDesc }}</el-tag>
+              </div>
+              <div class="ir-meta">
+                <span>匹配度 {{ it.matchScore }}</span>
+                <span>{{ datetime(it.createTime) }} 发出</span>
+              </div>
+              <div v-if="it.respondNote" class="ir-note">回复：{{ it.respondNote }}</div>
+            </div>
+            <div class="ir-sum">
+              待响应 {{ inviteStat.pending }} · 已接受 {{ inviteStat.accepted }} · 已拒绝 {{ inviteStat.rejected }} ·
+              已过期 {{ inviteStat.expired }}
+            </div>
+          </div>
+          <el-empty v-else description="还没有发出定向邀约" :image-size="56" />
+        </div>
+
         <div class="page-card">
           <div class="card-title">操作提示</div>
           <ul class="tips">
@@ -166,16 +279,105 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { getDemandDetail } from '@/features/demand/api'
+import { getDemandDetail, getMatchCreators, inviteCreators, getDemandInvites } from '@/features/demand/api'
 import { money, datetime, demandStatusType } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
 const loading = ref(false)
 const detail = ref({})
+
+/* ==================== OPT1：匹配创作者 + 定向邀约 ==================== */
+const matchList = ref([])
+const matchLoading = ref(false)
+const invites = ref([])
+const selected = ref([])
+const inviteNote = ref('')
+const inviting = ref(false)
+
+/** 只有招募中的需求可以邀约（与后端校验同口径） */
+const canInvite = computed(() => detail.value.status === 'RECRUITING')
+
+const inviteStat = computed(() => {
+  const stat = { pending: 0, accepted: 0, rejected: 0, expired: 0 }
+  invites.value.forEach((it) => {
+    if (it.status === 'PENDING') stat.pending++
+    else if (it.status === 'ACCEPTED') stat.accepted++
+    else if (it.status === 'REJECTED') stat.rejected++
+    else if (it.status === 'EXPIRED') stat.expired++
+  })
+  return stat
+})
+
+function scoreClass(score) {
+  if (score >= 80) return 'hi'
+  if (score >= 60) return 'mid'
+  return 'low'
+}
+
+function inviteTagType(status) {
+  return {
+    PENDING: 'warning',
+    ACCEPTED: 'success',
+    REJECTED: 'info',
+    EXPIRED: 'info'
+  }[status] || 'info'
+}
+
+/** 已存在有效邀约（待响应 / 已接受）的创作者不能再勾选 */
+function rowSelectable(row) {
+  return row.inviteable !== false
+}
+
+function onSelectionChange(rows) {
+  selected.value = rows
+}
+
+async function loadMatch() {
+  matchLoading.value = true
+  try {
+    const data = await getMatchCreators({ demandId: detail.value.id })
+    matchList.value = data || []
+  } catch (e) {
+    matchList.value = []
+  } finally {
+    matchLoading.value = false
+  }
+}
+
+async function loadInvites() {
+  try {
+    invites.value = (await getDemandInvites({ demandId: detail.value.id })) || []
+  } catch (e) {
+    invites.value = []
+  }
+}
+
+async function submitInvite() {
+  if (!selected.value.length) return
+  inviting.value = true
+  try {
+    const result = await inviteCreators({
+      demandId: detail.value.id,
+      creatorIds: selected.value.map((r) => r.creatorId),
+      note: inviteNote.value || undefined
+    })
+    ElMessage.success(
+      `已发出 ${result?.invited || 0} 条邀约${result?.skipped ? `，跳过 ${result.skipped} 条（已邀约过）` : ''}`
+    )
+    inviteNote.value = ''
+    selected.value = []
+    // 邀约后状态变化：重新拉「匹配创作者」与「邀约进度」
+    await Promise.all([loadMatch(), loadInvites()])
+  } catch (e) {
+    // 拦截器已提示
+  } finally {
+    inviting.value = false
+  }
+}
 
 function typeText(t) {
   return { CHARACTER: '角色设定', STYLE: '画风参考', MATERIAL: '素材包' }[t] || t
@@ -189,6 +391,9 @@ onMounted(async () => {
   loading.value = true
   try {
     detail.value = await getDemandDetail(route.params.id)
+    // 匹配推荐与邀约进度是旁路数据：失败只提示，不影响详情主体
+    loadMatch()
+    loadInvites()
   } catch (e) {
     ElMessage.error('需求不存在或已被删除')
     router.replace('/demand/list')
@@ -207,6 +412,160 @@ onMounted(async () => {
   font-size: 14px;
   font-weight: 600;
   margin-bottom: 12px;
+}
+
+/* ---------------- OPT1：匹配创作者 / 定向邀约 ---------------- */
+.title-tip {
+  margin-left: 8px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: #9aa0b0;
+}
+
+.match-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.score-cell {
+  b {
+    font-family: Consolas, monospace;
+    font-size: 15px;
+
+    &.hi {
+      color: #22a06b;
+    }
+
+    &.mid {
+      color: #e6a23c;
+    }
+
+    &.low {
+      color: #9aa0b0;
+    }
+  }
+
+  .score-bar {
+    margin-top: 3px;
+    height: 4px;
+    border-radius: 3px;
+    background: #f1f2f7;
+    overflow: hidden;
+
+    i {
+      display: block;
+      height: 100%;
+      border-radius: 3px;
+      background: linear-gradient(90deg, #7b6bff, #5b4be8);
+    }
+  }
+}
+
+.creator-cell {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+
+  .cc-main {
+    min-width: 0;
+  }
+
+  .cc-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+  }
+
+  .cc-tags {
+    margin-top: 2px;
+    font-size: 11px;
+    color: #8d94a6;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.reason-chip {
+  display: inline-block;
+  margin: 1px 4px 1px 0;
+  padding: 1px 7px;
+  font-size: 11px;
+  border-radius: 10px;
+  color: #5b4be8;
+  background: #f0edff;
+}
+
+.mono-small {
+  font-family: Consolas, monospace;
+  font-size: 12px;
+
+  &.muted {
+    color: #9aa0b0;
+  }
+}
+
+.ok-text {
+  font-size: 12px;
+  color: #22a06b;
+}
+
+.warn-text {
+  font-size: 12px;
+  color: #e6a23c;
+}
+
+.muted {
+  color: #9aa0b0;
+  font-size: 12px;
+}
+
+.invite-list {
+  .invite-row {
+    padding: 8px 0;
+    border-bottom: 1px dashed #f4f5f9;
+
+    &:last-of-type {
+      border-bottom: none;
+    }
+  }
+
+  .ir-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ir-name {
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .ir-meta {
+    display: flex;
+    gap: 10px;
+    margin-top: 3px;
+    font-size: 11px;
+    color: #9aa0b0;
+  }
+
+  .ir-note {
+    margin-top: 4px;
+    font-size: 12px;
+    color: #6b7280;
+  }
+
+  .ir-sum {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #f4f5f9;
+    font-size: 11.5px;
+    color: #8d94a6;
+  }
 }
 
 .sum-line {

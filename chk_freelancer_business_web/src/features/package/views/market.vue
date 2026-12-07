@@ -31,7 +31,8 @@
           <div class="cover">
             <img v-if="p.coverUrl" :src="p.coverUrl" @error="hideImg" />
             <div v-else class="ph">暂无封面</div>
-            <div class="sold">已售 {{ p.soldCount }}</div>
+            <div class="sold">已售 {{ p.soldCount }}<span v-if="p.stockTotal > 0"> · 剩 {{ p.stockLeft }}</span></div>
+            <div v-if="soldOut(p)" class="soldout-mask">已售完</div>
           </div>
           <div class="body">
             <div class="name">{{ p.name }}</div>
@@ -44,15 +45,25 @@
             <div class="desc">{{ p.contentDesc }}</div>
             <div class="specs">
               <span>{{ p.shotCount }} 镜</span>
+              <span v-if="p.shotA || p.shotB || p.shotC">A{{ p.shotA }} / B{{ p.shotB }} / C{{ p.shotC }}</span>
               <span>{{ p.deliveryDays }} 天</span>
               <span>返工 {{ p.reworkLimit }} 次</span>
               <span>{{ p.style || '不限画风' }}</span>
             </div>
             <div class="foot">
               <div class="price">{{ money(p.price) }}</div>
-              <el-button type="primary" size="small" v-perm="'quote.approve'" @click="openBuy(p)">
-                直接购买
+              <el-button
+                type="primary"
+                size="small"
+                v-perm="'quote.approve'"
+                :disabled="soldOut(p)"
+                @click="openBuy(p)"
+              >
+                {{ soldOut(p) ? '已售完' : '直接购买' }}
               </el-button>
+            </div>
+            <div v-if="p.stockTotal > 0" class="stock-line">
+              可售 {{ p.stockTotal }} 份 · 剩余 {{ p.stockLeft }} 份（售罄自动下架）
             </div>
           </div>
         </div>
@@ -84,6 +95,15 @@
         </div>
         <div class="row">
           <span>验收方式</span><b>整批一次性（全部合格才结算）</b>
+        </div>
+        <div class="row">
+          <span>可售库存</span>
+          <b v-if="current.stockTotal > 0">{{ current.stockLeft }} / {{ current.stockTotal }} 份</b>
+          <b v-else>不限量</b>
+        </div>
+        <div v-if="current.sampleUrl" class="row">
+          <span>样片预览</span>
+          <b><el-link type="primary" :href="current.sampleUrl" target="_blank">打开样片</el-link></b>
         </div>
         <div class="row total">
           <span>支付金额</span><b class="price">{{ money(current.price) }}</b>
@@ -130,6 +150,11 @@ const buyVisible = ref(false)
 const current = ref(null)
 
 const query = reactive({ pageNum: 1, pageSize: 12, theme: '', style: '', keyword: '', sort: '' })
+
+/** PKG1：库存为 0 即视为已售完（后端售罄同时会置 SOLD_OUT 并下架） */
+function soldOut(p) {
+  return p.stockTotal > 0 && Number(p.stockLeft || 0) <= 0
+}
 const buyForm = reactive({ title: '', remark: '' })
 
 function hideImg(e) {
@@ -160,6 +185,10 @@ function openBuy(p) {
 }
 
 async function doBuy() {
+  if (soldOut(current.value)) {
+    ElMessage.warning('该整包已售完，无法下单')
+    return
+  }
   buying.value = true
   try {
     const res = await buyPackage({
@@ -190,6 +219,25 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 14px;
+}
+
+.soldout-mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 2px;
+}
+
+.stock-line {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #909399;
 }
 
 .pkg-card {

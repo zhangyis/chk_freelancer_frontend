@@ -4,7 +4,8 @@
       <div>
         <div class="title">通知模板</div>
         <div class="sub">
-          O7 订单全生命周期通知文案与开关（cfg_notify_template）· 占位符如 {orderTitle} 会在发送时按业务变量替换
+          订单全生命周期 · 举报/申诉处置通知（cfg_notify_template）· 占位符如 {orderTitle} 会在发送时按业务变量替换；
+          举报/申诉类模板由 sql/25-governance.sql 初始化，关掉开关即停止推送该类通知
         </div>
       </div>
       <el-button :loading="loading" @click="load">刷新</el-button>

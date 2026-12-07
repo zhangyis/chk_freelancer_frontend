@@ -138,7 +138,17 @@
         <div class="page-card detail-card" v-if="selected">
           <div class="card-head">
             <span class="card-title mono">{{ selected.shotNo }}</span>
-            <el-tag size="small" :type="shotStatusType(selected.status)">{{ selected.statusDesc }}</el-tag>
+            <div class="head-right">
+              <el-tag v-if="selected.version" size="small" effect="plain" class="ver-tag">
+                v{{ selected.version }}<span v-if="selected.versionCount > 1"> · 共 {{ selected.versionCount }} 版</span>
+              </el-tag>
+              <el-tag size="small" :type="shotStatusType(selected.status)">{{ selected.statusDesc }}</el-tag>
+            </div>
+          </div>
+
+          <div class="ver-bar" v-if="selected.canCompare">
+            <span class="ver-tip">本次是第 {{ selected.version }} 版，可与上一版对比</span>
+            <el-button size="small" type="primary" link @click="openCompare(selected)">新旧版本对比</el-button>
           </div>
 
           <div class="preview">
@@ -212,6 +222,135 @@
       </el-col>
     </el-row>
 
+    <!-- 返工记录：谁、何时、哪一镜、意见、免费/付费（可追溯，减少扯皮） -->
+    <div class="page-card mt12" v-if="reworkRecords.length">
+      <div class="card-head">
+        <span class="card-title">返工记录（{{ reworkRecords.length }} 轮）</span>
+        <span class="dim">按轮次留痕：谁驳回、哪几镜、什么意见</span>
+      </div>
+      <el-table :data="reworkRecords" size="small" border>
+        <el-table-column prop="roundNo" label="轮次" width="72" align="center" />
+        <el-table-column label="镜头" min-width="170">
+          <template #default="{ row }">
+            <span v-if="row.shotNos && row.shotNos.length">{{ row.shotNos.join('、') }}</span>
+            <span v-else class="dim">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="驳回意见" min-width="260">
+          <template #default="{ row }">
+            <div v-for="s in row.shots || []" :key="s.shotId" class="rw-line">
+              <b>{{ s.shotNo }}</b> · {{ s.problemType || '—' }}<span v-if="s.content">：{{ s.content }}</span>
+              <span class="dim" v-if="s.version">（v{{ s.version }}）</span>
+            </div>
+            <span v-if="!row.shots || !row.shots.length" class="dim">{{ row.reason || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="处理" width="110">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.decision === 'FREE' ? 'warning' : row.decision === 'PAID' ? 'danger' : 'success'">
+              {{ row.decisionDesc }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="时间" width="150">
+          <template #default="{ row }">{{ fmtTime(row.time) }}</template>
+        </el-table-column>
+      </el-table>
+    </div>
+
+    <!-- 版本对比：图片并排看，视频各自播放 -->
+    <el-dialog v-model="compareVisible" width="920px" top="6vh">
+      <template #title>
+        <span class="mono">{{ compareData?.shotNo || '' }}</span>
+        <span class="dim" style="margin-left: 8px">新旧版本对比</span>
+      </template>
+      <div v-loading="compareLoading">
+        <div class="cmp-toolbar" v-if="versionOptions.length">
+          <span class="dim">旧版</span>
+          <el-select v-model="compareForm.fromVersion" size="small" style="width: 120px" @change="reloadCompare">
+            <el-option v-for="v in versionOptions" :key="v.version" :label="`v${v.version}`" :value="v.version" />
+          </el-select>
+          <span class="dim">→ 新版</span>
+          <el-select v-model="compareForm.toVersion" size="small" style="width: 120px" @change="reloadCompare">
+            <el-option v-for="v in versionOptions" :key="v.version" :label="`v${v.version}`" :value="v.version" />
+          </el-select>
+          <span class="dim cmp-hint">默认对比「最新版 vs 上一版」</span>
+        </div>
+
+        <div class="cmp-grid" v-if="compareData">
+          <div class="cmp-col">
+            <div class="cmp-title">
+              旧版 v{{ compareData.from.version }}
+              <span class="dim">{{ fmtTime(compareData.from.submitTime) }}</span>
+            </div>
+            <div class="cmp-media">
+              <video v-if="isVideo(compareData.from)" :src="compareData.from.videoUrl" controls />
+              <img v-else-if="compareData.from.previewUrl" :src="compareData.from.previewUrl" @error="hideImg" />
+              <div v-else class="ph">无预览</div>
+            </div>
+            <div class="cmp-meta">
+              <span>{{ compareData.from.submitterName || '-' }} 提交 · {{ compareData.from.fileCount || 0 }} 个文件</span>
+              <span class="dim">{{ compareData.from.source === 'PACKAGE' ? '整包交付' : '逐镜链接' }}</span>
+            </div>
+            <div class="cmp-files" v-if="compareData.from.files?.length">
+              <div v-for="(f, i) in compareData.from.files" :key="i" class="cf-item">
+                <span class="cf-kind">{{ f.kind }}</span>{{ f.fileName || '-' }}
+              </div>
+            </div>
+            <div class="cmp-comment" v-if="compareData.from.reviewComment">
+              上一版意见：{{ compareData.from.reviewComment }}
+            </div>
+          </div>
+
+          <div class="cmp-col">
+            <div class="cmp-title">
+              新版 v{{ compareData.to.version }}
+              <span class="dim">{{ fmtTime(compareData.to.submitTime) }}</span>
+            </div>
+            <div class="cmp-media">
+              <video v-if="isVideo(compareData.to)" :src="compareData.to.videoUrl" controls />
+              <img v-else-if="compareData.to.previewUrl" :src="compareData.to.previewUrl" @error="hideImg" />
+              <div v-else class="ph">无预览</div>
+            </div>
+            <div class="cmp-meta">
+              <span>{{ compareData.to.submitterName || '-' }} 提交 · {{ compareData.to.fileCount || 0 }} 个文件</span>
+              <span class="dim">{{ compareData.to.source === 'PACKAGE' ? '整包交付' : '逐镜链接' }}</span>
+            </div>
+            <div class="cmp-files" v-if="compareData.to.files?.length">
+              <div v-for="(f, i) in compareData.to.files" :key="i" class="cf-item">
+                <span class="cf-kind">{{ f.kind }}</span>{{ f.fileName || '-' }}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cmp-changes" v-if="compareData?.changes?.length">
+          <div class="cc-title">版本差异</div>
+          <div v-for="(c, i) in compareData.changes" :key="i" class="cc-item">· {{ c }}</div>
+        </div>
+
+        <div class="cmp-actions" v-if="compareData">
+          <el-button
+            size="small"
+            type="primary"
+            :disabled="settledDisabled || compareData.to.reviewStatus === 'PASSED'"
+            v-perm="'order.accept'"
+            @click="passVersion(compareData)"
+          >
+            新版通过
+          </el-button>
+          <el-button
+            size="small"
+            :disabled="settledDisabled || panel.locked || compareData.to.reviewStatus === 'REWORK'"
+            v-perm="'order.accept'"
+            @click="rejectVersion(compareData)"
+          >
+            新版需修改
+          </el-button>
+        </div>
+      </div>
+    </el-dialog>
+
     <!-- 驳回弹窗 -->
     <el-dialog v-model="rejectVisible" :title="`驳回 ${rejectTarget?.shotNo || ''}`" width="480px">
       <el-form label-width="90px">
@@ -269,7 +408,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Unlock } from '@element-plus/icons-vue'
-import { getPanel, acceptShot, batchAccept, reworkDecision, extendAutoAccept, getDeliverPackage, downloadDeliverPackage } from '@/features/accept/api'
+import { getPanel, acceptShot, batchAccept, reworkDecision, extendAutoAccept, getDeliverPackage, downloadDeliverPackage, getShotVersions, compareShotVersions, getReworkRecords } from '@/features/accept/api'
 import { getOrderPage } from '@/features/order/api'
 import { money, countdown, unitStatusType, shotStatusType } from '@/utils/format'
 
@@ -288,6 +427,89 @@ const rejectTarget = ref(null)
 /** 该单元最近一次整包交付（ZIP）；有值才在页头出现「下载交付包」 */
 const deliverPkg = ref(null)
 const pkgDownloading = ref(false)
+
+/* ---------- OPT3：版本对比 / 返工记录 ---------- */
+
+const compareVisible = ref(false)
+const compareLoading = ref(false)
+const compareData = ref(null)
+const versionOptions = ref([])
+const compareForm = reactive({ fromVersion: null, toVersion: null })
+const reworkRecords = ref([])
+
+function fmtTime(t) {
+  if (!t) return '-'
+  return String(t).replace('T', ' ').slice(0, 16)
+}
+
+/** 有视频且不是图片预览时按视频播放（新旧两版各自独立播放器） */
+function isVideo(v) {
+  const u = v?.videoUrl || ''
+  return /\.(mp4|mov)(\?|$)/i.test(u)
+}
+
+async function loadReworkRecords(orderId, unitId) {
+  reworkRecords.value = []
+  if (!orderId || !unitId) return
+  try {
+    reworkRecords.value = (await getReworkRecords(orderId, unitId)) || []
+  } catch (e) {
+    // 旧订单没有返工记录不影响验收
+    reworkRecords.value = []
+  }
+}
+
+async function openCompare(shot) {
+  compareVisible.value = true
+  compareData.value = null
+  versionOptions.value = []
+  compareLoading.value = true
+  try {
+    const versions = (await getShotVersions(shot.id)) || []
+    versionOptions.value = versions
+    if (versions.length < 2) {
+      ElMessage.warning('该镜头只有一个交付版本，暂无可对比的历史版本')
+      return
+    }
+    compareForm.fromVersion = versions[1].version
+    compareForm.toVersion = versions[0].version
+    await reloadCompare(shot.id)
+  } finally {
+    compareLoading.value = false
+  }
+}
+
+async function reloadCompare(shotId) {
+  const id = shotId || compareData.value?.shotId || selected.value?.id
+  if (!id) return
+  if (compareForm.fromVersion === compareForm.toVersion) {
+    ElMessage.warning('新旧版本不能是同一版')
+    return
+  }
+  compareLoading.value = true
+  try {
+    compareData.value = await compareShotVersions({
+      shotId: id,
+      fromVersion: compareForm.fromVersion,
+      toVersion: compareForm.toVersion
+    })
+  } finally {
+    compareLoading.value = false
+  }
+}
+
+/** 在对比弹窗里直接给新版判定通过 */
+async function passVersion(data) {
+  const res = await acceptShot({ shotId: data.shotId, pass: true })
+  compareVisible.value = false
+  afterAccept(res)
+}
+
+/** 在对比弹窗里驳新版：复用驳回弹窗填意见 */
+function rejectVersion(data) {
+  compareVisible.value = false
+  openReject({ id: data.shotId, shotNo: data.shotNo, status: 'WAIT_ACCEPT' })
+}
 
 async function loadDeliverPackage(orderId, unitId) {
   deliverPkg.value = null
@@ -366,6 +588,7 @@ async function load() {
     currentOrderId.value = orderId
     panel.value = await getPanel(orderId, route.query.unitId)
     loadDeliverPackage(orderId, panel.value.unitId)
+    loadReworkRecords(orderId, panel.value.unitId)
     const first = (panel.value.shots || []).find((s) => s.status !== 'PASSED')
     selected.value = first || panel.value.shots?.[0] || null
   } finally {
@@ -380,6 +603,7 @@ async function switchUnit(unitId) {
   try {
     panel.value = await getPanel(orderId, unitId)
     loadDeliverPackage(orderId, unitId)
+    loadReworkRecords(orderId, unitId)
     const first = (panel.value.shots || []).find((s) => s.status !== 'PASSED')
     selected.value = first || panel.value.shots?.[0] || null
   } finally {
@@ -469,6 +693,172 @@ onMounted(load)
 <style scoped lang="scss">
 .mb12 {
   margin-bottom: 12px;
+}
+
+.mt12 {
+  margin-top: 12px;
+}
+
+.dim {
+  color: #a0a6b8;
+  font-size: 11.5px;
+}
+
+.head-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ver-tag {
+  color: #5b4be8;
+  border-color: #d8d2fb;
+}
+
+.ver-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f6f4ff;
+  border: 1px solid #ece7ff;
+  border-radius: 6px;
+  padding: 5px 10px;
+  margin-bottom: 10px;
+
+  .ver-tip {
+    font-size: 11.5px;
+    color: #6b5be8;
+  }
+}
+
+.rw-line {
+  font-size: 11.5px;
+  line-height: 1.7;
+
+  b {
+    font-family: ui-monospace, Menlo, monospace;
+  }
+}
+
+.cmp-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+
+  .cmp-hint {
+    margin-left: auto;
+  }
+}
+
+.cmp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.cmp-col {
+  border: 1px solid #eef0f5;
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.cmp-title {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.cmp-media {
+  height: 250px;
+  background: #f2f3f8;
+  border-radius: 6px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  video {
+    width: 100%;
+    height: 100%;
+    background: #000;
+  }
+
+  .ph {
+    font-size: 12px;
+    color: #b6bccb;
+  }
+}
+
+.cmp-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: #6b7280;
+  margin-top: 6px;
+}
+
+.cmp-files {
+  margin-top: 8px;
+  max-height: 120px;
+  overflow-y: auto;
+
+  .cf-item {
+    font-size: 11px;
+    color: #6b7280;
+    line-height: 1.8;
+  }
+
+  .cf-kind {
+    display: inline-block;
+    min-width: 52px;
+    color: #5b4be8;
+  }
+}
+
+.cmp-comment {
+  margin-top: 8px;
+  background: #fff8f8;
+  border: 1px solid #fde2e2;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  color: #b4453c;
+  line-height: 1.6;
+}
+
+.cmp-changes {
+  margin-top: 12px;
+  background: #f8f9fc;
+  border-radius: 6px;
+  padding: 8px 10px;
+
+  .cc-title {
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  .cc-item {
+    font-size: 11.5px;
+    color: #6b7280;
+    line-height: 1.8;
+  }
+}
+
+.cmp-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+  justify-content: flex-end;
 }
 
 .mt10 {
