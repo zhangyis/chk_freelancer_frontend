@@ -26,6 +26,10 @@
             <b>{{ total }}</b>
             <span>可接单量</span>
           </div>
+          <div class="stat" :class="{ dim: !suitableEnabled }">
+            <b>{{ suitableEnabled ? suitableCount : '—' }}</b>
+            <span>适合我</span>
+          </div>
           <div class="stat">
             <b>{{ sumApply }}</b>
             <span>累计投递</span>
@@ -38,11 +42,34 @@
       </header>
 
       <div class="filters">
+        <!-- OPT8：关键词搜索（标题 / 背景描述 / 参考作品 / 题材 / 画风 / 平台），回车即搜，清空即回到全量 -->
+        <div class="search-bar">
+          <van-search
+            v-model="keywordInput"
+            shape="round"
+            placeholder="搜标题、描述、题材、画风"
+            @search="applyKeyword"
+            @clear="applyKeyword"
+          />
+          <span class="search-tip">共 {{ total }} 条{{ keyword ? ` · 「${keyword}」` : '' }}，筛选条件已记住</span>
+        </div>
+
         <van-dropdown-menu>
           <van-dropdown-item v-model="filter.deliverType" :options="typeOptions" @change="reload" />
           <van-dropdown-item v-model="filter.theme" :options="themeOptions" @change="reload" />
           <van-dropdown-item v-model="filter.sort" :options="sortOptions" @change="reload" />
         </van-dropdown-menu>
+
+        <!-- OPT1：只看适合我（匹配度 >= 门槛），开关状态直接驱动后端筛选与排序 -->
+        <div class="suit-bar">
+          <span class="suit-left">
+            <van-icon name="like-o" />
+            只看适合我
+            <em v-if="suitableEnabled" class="suit-num">{{ suitableCount }}</em>
+          </span>
+          <span v-if="!suitableEnabled && suitableHint" class="suit-hint">{{ suitableHint }}</span>
+          <van-switch v-else v-model="filter.onlySuitable" size="20px" @change="reload" />
+        </div>
       </div>
 
       <!-- 四态：loading -->
@@ -64,8 +91,22 @@
 
       <!-- 四态：empty -->
       <div v-else-if="list.length === 0" class="empty-wrap">
-        <van-empty image="search" description="暂无可接的需求">
+        <!-- OPT8：有关键词时空态给「怎么改」的引导，而不是干巴巴一句暂无数据 -->
+        <van-empty v-if="keyword" image="search" :description="`没搜到「${keyword}」相关的需求`">
+          <div class="hint">
+            试试更短的词（如「都市」「悬疑」），或去掉交付类型/题材筛选；
+            也可以把它设成订阅条件，新需求一发布就提醒你。
+          </div>
+          <van-button size="small" round type="primary" @click="resetSearch">清空关键词</van-button>
+          <van-button size="small" round plain type="primary" class="ml8" @click="goSubscribe">
+            去订阅
+          </van-button>
+        </van-empty>
+        <van-empty v-else image="search" description="暂无可接的需求">
           <div class="hint">换个筛选条件试试，或稍后再来 —— 新需求会持续上架。</div>
+          <van-button size="small" round plain type="primary" @click="goSubscribe">
+            设为订阅，有新需求先收到
+          </van-button>
         </van-empty>
       </div>
 
@@ -87,9 +128,15 @@
           </div>
 
           <div class="dc-meta">
+            <span v-if="d.matchScore != null" class="pill match">匹配 {{ d.matchScore }}</span>
             <span class="pill brand">{{ deliverTypeText(d) }}</span>
             <span v-if="d.theme" class="pill">{{ d.theme }}</span>
             <span v-if="d.style" class="pill">{{ d.style }}</span>
+          </div>
+
+          <!-- OPT1：为什么推荐给「我」——只展示真正命中的维度，最多 3 条 -->
+          <div v-if="d.matchReasons && d.matchReasons.length" class="dc-reasons">
+            <span v-for="(r, ri) in d.matchReasons.slice(0, 3)" :key="ri" class="reason">{{ r }}</span>
           </div>
 
           <div class="dc-shots">
@@ -157,12 +204,16 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import DemandDetail from '@/features/demand/views/detail.vue'
 import ApplyForm from '@/features/apply/views/index.vue'
 import { getDemandPage, getDemandDetail, getDictList, getDemandOptions } from '@/features/demand/api'
+import { getSuitableSummary } from '@/features/match/api'
 import { money, datetime, demandStatusText, deliverTypeText } from '@/shared/format'
 
+const route = useRoute()
+const router = useRouter()
 const loading = ref(false)
 const loadingMore = ref(false)
 const error = ref(false)
@@ -171,10 +222,23 @@ const pageNum = ref(1)
 const pageSize = 10
 const total = ref(0)
 
-const filter = reactive({ deliverType: '', theme: '', sort: 'latest' })
+/* ==================== OPT1：只看适合我 / 适合我的数量 ==================== */
+const suitableCount = ref(0)
+const suitableEnabled = ref(false)
+const suitableHint = ref('')
+const filter = reactive({ deliverType: '', theme: '', sort: 'latest', onlySuitable: false })
 
 const pages = computed(() => Math.ceil(total.value / pageSize))
 const sumApply = computed(() => list.value.reduce((s, d) => s + (d.applyCount || 0), 0))
+
+/* ==================== OPT8：关键词搜索 + 筛选记忆 ==================== */
+
+/** 筛选记忆的本地存储键（带版本号，将来条件结构变了直接换版本，不会读到脏结构） */
+const MEMORY_KEY = 'hall.filter.v2'
+
+/** 输入框里的词（未生效）与已生效的词分开：避免边打字边请求，回车/清空才生效 */
+const keywordInput = ref('')
+const keyword = ref('')
 
 const typeOptions = ref([{ text: '全部交付类型', value: '' }])
 
@@ -198,14 +262,36 @@ async function loadTypeOptions() {
   }
 }
 
-// 排序（O8）：后端白名单校验，非法值回落「最新」
+// 排序（O8）：后端白名单校验，非法值回落「最新」；OPT1 追加按匹配度排序
 const sortOptions = [
   { text: '最新发布', value: 'latest' },
+  { text: '匹配度最高', value: 'matchDesc' },
   { text: '预算从高到低', value: 'budgetDesc' },
   { text: '预算从低到高', value: 'budgetAsc' },
   { text: '交期最短', value: 'daysAsc' },
-  { text: '竞争最少', value: 'competitionAsc' }
+  { text: '竞争最少', value: 'competitionAsc' },
+  { text: '投递最热', value: 'hotDesc' }
 ]
+
+/**
+ * 适合我的需求概览（OPT1）
+ * 接口异常或匹配度未启用时，只隐藏「只看适合我」开关，大厅照常可用
+ */
+async function loadSuitable() {
+  try {
+    const data = await getSuitableSummary()
+    suitableEnabled.value = !!data?.matchEnabled
+    suitableCount.value = Number(data?.suitableCount || 0)
+    suitableHint.value = data?.disabledReason || ''
+    // 从「我的」页点「适合我的需求」进来时带 onlySuitable=1，这里恢复开关状态
+    if (suitableEnabled.value && String(route.query.onlySuitable || '') === '1') {
+      filter.onlySuitable = true
+      reload()
+    }
+  } catch (err) {
+    suitableEnabled.value = false
+  }
+}
 
 // 倒计时：后端给的是「取数那一刻」的剩余秒数，页面按本地流逝时间递减，不用重新请求
 const nowTs = ref(Date.now())
@@ -267,7 +353,84 @@ function buildParams() {
   const p = { pageNum: pageNum.value, pageSize, sort: filter.sort || 'latest' }
   if (filter.deliverType) p.deliverType = filter.deliverType
   if (filter.theme) p.theme = filter.theme
+  // OPT8：关键词交给后端清洗并决定走全文索引还是 LIKE，前端只负责原样传
+  if (keyword.value) p.keyword = keyword.value
+  // OPT1：只看适合我时后端改为「算完匹配度再过滤排序」，页码口径不变
+  if (filter.onlySuitable) p.onlySuitable = true
   return p
+}
+
+/**
+ * 应用关键词：回车、点搜索、点清空都会走到这里。
+ * 生效后立刻把「关键词 + 三个下拉 + 只看适合我」一起写回本地，
+ * 下次进大厅直接恢复上次的筛选现场（OPT8 要求的筛选条件记忆）。
+ */
+function applyKeyword() {
+  keyword.value = (keywordInput.value || '').trim()
+  pageNum.value = 1
+  rememberFilter()
+  load()
+}
+
+/** 空态里的「清空关键词」：只清词，不动其它筛选 */
+function resetSearch() {
+  keywordInput.value = ''
+  keyword.value = ''
+  pageNum.value = 1
+  rememberFilter()
+  load()
+}
+
+/** 大厅空态引流到订阅管理（沿用「我的」子页，不改公共层 router） */
+function goSubscribe() {
+  router.push({ path: '/profile', query: { view: 'subscribe' } })
+}
+
+/**
+ * 记住筛选现场：localStorage 只存用户自己的展示偏好，不含任何业务数据；
+ * 写失败（无痕模式/配额满）忽略，不能因为存储不可用把筛选卡死。
+ */
+function rememberFilter() {
+  try {
+    localStorage.setItem(
+      MEMORY_KEY,
+      JSON.stringify({
+        keyword: keyword.value,
+        deliverType: filter.deliverType,
+        theme: filter.theme,
+        sort: filter.sort,
+        onlySuitable: filter.onlySuitable
+      })
+    )
+  } catch (err) {
+    // 存储不可用时静默跳过
+  }
+}
+
+/**
+ * 恢复上次筛选；URL 上带 keyword（从订阅通知点进来）时以 URL 为准，
+ * 保证「点通知 → 大厅」看到的一定是那条通知里的关键词。
+ */
+function restoreFilter() {
+  let saved = null
+  try {
+    saved = JSON.parse(localStorage.getItem(MEMORY_KEY) || 'null')
+  } catch (err) {
+    saved = null
+  }
+  if (saved && typeof saved === 'object') {
+    filter.deliverType = saved.deliverType || ''
+    filter.theme = saved.theme || ''
+    filter.sort = saved.sort || 'latest'
+    filter.onlySuitable = !!saved.onlySuitable
+    keyword.value = saved.keyword || ''
+    keywordInput.value = keyword.value
+  }
+  const fromUrl = String(route.query.keyword || '').trim()
+  if (fromUrl) {
+    keyword.value = fromUrl
+    keywordInput.value = fromUrl
+  }
 }
 
 /** 需求方认证文案：企业 / 个人主体 */
@@ -319,6 +482,8 @@ async function load() {
 
 function reload() {
   pageNum.value = 1
+  // OPT8：每次改筛选都记住，下次进大厅直接恢复现场
+  rememberFilter()
   load()
 }
 
@@ -341,6 +506,9 @@ async function loadMore() {
 onMounted(() => {
   loadTypeOptions()
   loadThemeOptions()
+  // OPT8：先恢复上次的筛选与关键词，再拉数据，避免「先按默认条件闪一下再变」
+  restoreFilter()
+  loadSuitable()
   load()
   // 每秒推进一次本地时钟，倒计时自动走秒；离开页面立即清掉
   tickTimer = setInterval(() => {
@@ -473,6 +641,11 @@ onBeforeUnmount(() => {
   }
 }
 
+/* 适合我不可用（未配置 / 资料未完善）：数字置灰，不误导 */
+.hero-stats .stat.dim b {
+  color: rgba(255, 255, 255, 0.55);
+}
+
 /* ---------------------------------------------------------------- 筛选 */
 .filters {
   margin: 14px var(--fl-gutter) 2px;
@@ -480,6 +653,77 @@ onBeforeUnmount(() => {
   overflow: hidden;
   background: #fff;
   box-shadow: var(--fl-shadow-sm);
+}
+
+/* OPT8：关键词搜索条（搜索框 + 结果提示），放在三个下拉之上，先说搜什么再筛 */
+.search-bar {
+  padding: 4px 4px 0;
+
+  :deep(.van-search) {
+    padding: 4px 6px 2px;
+    background: transparent;
+  }
+
+  :deep(.van-search__content) {
+    background: #f5f5fa;
+  }
+}
+
+.search-tip {
+  display: block;
+  padding: 0 14px 8px;
+  font-size: 11px;
+  color: var(--fl-ink-3);
+}
+
+/* 空态里两个按钮并排时的间距 */
+.ml8 {
+  margin-left: 8px;
+}
+
+/* OPT1：只看适合我 */
+.suit-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 9px;
+  border-top: 1px solid var(--fl-line);
+
+  .suit-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--fl-ink-2);
+
+    .van-icon {
+      color: var(--fl-brand);
+    }
+  }
+
+  .suit-num {
+    font-style: normal;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #fff;
+    background: var(--fl-grad);
+    border-radius: 999px;
+    padding: 1px 7px;
+  }
+
+  .suit-hint {
+    flex: 1;
+    text-align: right;
+    font-size: 10.5px;
+    color: var(--fl-ink-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .van-switch {
+    margin-left: auto;
+  }
 }
 
 /* ---------------------------------------------------------------- 列表 */
@@ -534,6 +778,29 @@ onBeforeUnmount(() => {
     gap: 6px;
     flex-wrap: wrap;
     margin-top: 9px;
+
+    .pill.match {
+      color: #fff;
+      background: var(--fl-grad);
+      font-weight: 600;
+    }
+  }
+
+  /* OPT1：匹配理由 */
+  .dc-reasons {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    margin-top: 7px;
+
+    .reason {
+      font-size: 10px;
+      line-height: 1.6;
+      color: #5b4be8;
+      background: #f0edff;
+      border-radius: 999px;
+      padding: 1px 7px;
+    }
   }
 
   .dc-shots {

@@ -14,6 +14,9 @@
   <!-- 创作者经营看板（OPT7）：曝光/转化/收入/信誉趋势 + 作品表现，只读子页 -->
   <DashboardView v-else-if="view === 'dashboard'" @back="view = 'profile'" />
 
+  <!-- 订阅条件（OPT8）：题材/画风/预算/关键词，命中新需求/新整包即推站内通知 -->
+  <SubscribeView v-else-if="view === 'subscribe'" @back="view = 'profile'" />
+
   <div v-else class="profile-page">
     <header class="pf-head" @click="view = 'edit'">
       <i class="orb orb-a" aria-hidden="true"></i>
@@ -105,6 +108,14 @@
         <van-icon name="arrow" class="mi-arrow" />
       </button>
 
+      <!-- OPT8：订阅条件入口（题材/画风/预算/关键词，命中后消息中心提醒） -->
+      <button type="button" class="menu-item" @click="view = 'subscribe'">
+        <span class="mi-ico i-sub"><van-icon name="bookmark-o" /></span>
+        <span class="mi-label">订阅条件</span>
+        <span class="mi-value">新需求自动提醒</span>
+        <van-icon name="arrow" class="mi-arrow" />
+      </button>
+
       <!-- PKG1：C 端整包发布与「我的整包」入口 -->
       <button type="button" class="menu-item" @click="view = 'packages'">
         <span class="mi-ico i-pkg"><van-icon name="shop-o" /></span>
@@ -172,18 +183,20 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { removeToken } from '@/utils/auth'
 import WalletView from '@/features/wallet/views/index.vue'
 import ProfileEdit from '@/features/profile/views/edit.vue'
 import InviteList from '@/features/match/views/invites.vue'
 import MarketList from '@/features/market/views/index.vue'
 import DashboardView from '@/features/dashboard/views/index.vue'
+import SubscribeView from '@/features/subscribe/views/index.vue'
 import { getProfileInfo } from '@/features/profile/api'
 import { getUnreadCount } from '@/features/notification/api'
 import { getSuitableSummary } from '@/features/match/api'
 
 const router = useRouter()
+const route = useRoute()
 const view = ref('profile')
 const profile = ref({})
 const unread = ref(0)
@@ -239,6 +252,11 @@ async function loadProfile() {
 loadProfile()
 loadUnread()
 loadSuitable()
+
+// OPT8：大厅空态「去订阅」带 ?view=subscribe 进来时直接打开订阅子页（沿用子页模式，不改公共层 router）
+if (String(route.query.view || '') === 'subscribe') {
+  view.value = 'subscribe'
+}
 
 /** 适合我的需求数（OPT1）：接口失败或匹配未启用时只是不展示数字，不影响页面 */
 async function loadSuitable() {
@@ -638,6 +656,11 @@ function gotoCredit() {
       &.i-pkg {
         color: #ff7a00;
         background: #fff3e8;
+      }
+
+      &.i-sub {
+        color: #12a15c;
+        background: #e8f7ef;
       }
     }
 

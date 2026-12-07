@@ -68,7 +68,12 @@
             finished-text="没有更多了"
             @load="loadReport"
           >
-            <div v-for="item in reports" :key="item.id" class="card item">
+            <div
+              v-for="item in reports"
+              :key="item.id"
+              class="card item"
+              @click="router.push('/reports/' + item.id)"
+            >
               <div class="row">
                 <span class="title">{{ item.targetTypeText }}举报 · {{ item.reportType }}</span>
                 <span class="time">{{ datetime(item.createdTime) }}</span>
@@ -112,6 +117,7 @@ const APPEAL_NOTICE_TYPES = ['APPEAL_SUBMITTED', 'APPEAL_APPROVED', 'APPEAL_REJE
  */
 const categories = [
   { value: '', label: '全部' },
+  { value: 'SUBSCRIBE', label: '订阅' },
   { value: 'ORDER', label: '订单' },
   { value: 'INTERACTION', label: '互动' },
   { value: 'CONTENT', label: '内容' },
@@ -190,10 +196,28 @@ async function openNotice(item) {
     router.push({ path: '/orders', query: { orderId: String(item.refId) } })
     return
   }
+  // OPT8：订阅命中（新需求 / 新整包）—— 需求进大厅、整包进「我的整包」的市场面，
+  // 大厅带上关键词直接看到命中的条，省得用户再手动搜一次
+  if (item.type === 'SUBSCRIPTION_MATCH') {
+    const kw = extractKeyword(item.title)
+    router.push(kw ? { path: '/hall', query: { keyword: kw } } : '/hall')
+    return
+  }
   // 报价类通知没有订单号，回派单大厅继续找需求
   if (item.refType === 'APPLY') {
     router.push('/hall')
   }
+}
+
+/**
+ * 从通知标题里还原关键词：后端标题形如「订阅命中：新需求《都市悬疑短剧》」，
+ * 取书名号里的内容当大厅搜索词，点通知就能直接看到那一条。
+ */
+function extractKeyword(title) {
+  const matched = /《(.+?)》/.exec(String(title || ''))
+  if (!matched) return ''
+  // 标题过长时后端按 40 字截断并补「...」，这种尾巴不能当搜索词带进大厅
+  return matched[1].replace(/\.{2,}$/, '').trim()
 }
 
 async function readAll() {
