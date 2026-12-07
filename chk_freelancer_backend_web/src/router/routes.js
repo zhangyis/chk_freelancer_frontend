@@ -10,6 +10,12 @@ export const menuRoutes = [
     component: () => import('@/features/dashboard/views/index.vue')
   },
   {
+    // O16：经营数据看板（admin 全角色可见，只读）
+    path: '/dashboard/overview',
+    meta: { title: '数据看板', icon: 'TrendCharts' },
+    component: () => import('@/features/dashboard/views/overview.vue')
+  },
+  {
     meta: { title: '审核中心', icon: 'Stamp' },
     children: [
       { path: '/audit/subject', meta: { title: '主体认证', icon: 'OfficeBuilding' }, component: () => import('@/features/enterprise/views/list.vue') },
