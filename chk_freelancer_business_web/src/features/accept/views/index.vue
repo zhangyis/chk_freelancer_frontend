@@ -156,7 +156,7 @@
             <div v-else class="ph">{{ selected.status === 'WAIT_DELIVER' ? '尚未交付' : '无预览图' }}</div>
             <!-- 未通过前只给带水印预览 -->
             <div class="watermark" v-if="selected.previewUrl && !selected.canViewOrigin">
-              <span v-for="i in 12" :key="i">辰汇客 · 未验收预览</span>
+              <span v-for="i in 12" :key="i">辰漫坊 · 未验收预览</span>
             </div>
             <div class="origin-tip" v-if="selected.canViewOrigin">
               <el-icon><Unlock /></el-icon> 已通过，原件已解锁

@@ -1,7 +1,7 @@
 <template>
   <div class="sp">
     <header class="sp-head">
-      <span class="sp-brand">辰汇客 · 派单</span>
+      <span class="sp-brand">辰漫坊 · 派单</span>
       <button v-if="d" type="button" class="sp-share" @click="shareOpen = true">
         <van-icon name="share-o" />
         <span>分享</span>
@@ -18,7 +18,7 @@
 
     <div v-else-if="error" class="sp-fail">
       <van-empty image="error" :description="errMsg">
-        <van-button type="primary" size="small" round @click="goHome">打开辰汇客看更多需求</van-button>
+        <van-button type="primary" size="small" round @click="goHome">打开辰漫坊看更多需求</van-button>
       </van-empty>
     </div>
 
@@ -88,7 +88,7 @@
         </div>
       </section>
 
-      <p class="sp-foot">来自辰汇客 · {{ datetime(d.publishTime) }} 发布</p>
+      <p class="sp-foot">来自辰漫坊 · {{ datetime(d.publishTime) }} 发布</p>
 
       <AppCta />
       <ShareSheet v-model="shareOpen" type="demand" :id="demandId" :title="d.title" />
@@ -148,7 +148,7 @@ async function load() {
     }
     d.value = res
     setShareMeta(
-      `${res.title} · 辰汇客派单`,
+      `${res.title} · 辰漫坊派单`,
       `${res.deliverTypeDesc || '漫剧需求'}｜预算 ${priceShort(res.budgetMin)}-${priceShort(res.budgetMax)}｜${res.shotTotal || 0} 镜`
     )
   } catch (e) {

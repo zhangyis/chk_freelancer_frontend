@@ -1,7 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { menuRoutes, flatRoutes, extraRoutes } from './routes'
 import { useUserStore } from '@/store/user'
-import { getToken } from '@/utils/auth'
+import { getToken, removeToken } from '@/utils/auth'
+import { isTokenExpired } from '@/utils/jwt'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -23,9 +24,15 @@ const router = createRouter({
 })
 
 router.beforeEach((to, from, next) => {
-  document.title = to.meta?.title ? `${to.meta.title} · 运营后台` : '辰汇客运营后台'
+  document.title = to.meta?.title ? `${to.meta.title} · 运营后台` : '辰漫坊运营后台'
   if (to.meta?.public) return next()
-  if (!getToken()) return next({ path: '/login', query: { redirect: to.fullPath } })
+  const token = getToken()
+  if (!token) return next({ path: '/login', query: { redirect: to.fullPath }, replace: true })
+  // token 存在但已过期：直接回登录页并带 redirect，不渲染业务页（否则进页面后逐接口 401，白屏 + 错误文案）
+  if (isTokenExpired(token)) {
+    removeToken()
+    return next({ path: '/login', query: { redirect: to.fullPath }, replace: true })
+  }
   next()
 })
 

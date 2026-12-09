@@ -2,7 +2,7 @@
   <div class="sp">
     <!-- 顶部：品牌 + 分享。分享按钮固定宽度，375/390/430 下都不会挤压标题 -->
     <header class="sp-head">
-      <span class="sp-brand">辰汇客</span>
+      <span class="sp-brand">辰漫坊</span>
       <button v-if="d" type="button" class="sp-share" @click="shareOpen = true">
         <van-icon name="share-o" />
         <span>分享</span>
@@ -20,7 +20,7 @@
 
     <div v-else-if="error" class="sp-fail">
       <van-empty image="error" :description="errMsg">
-        <van-button type="primary" size="small" round @click="goHome">打开辰汇客看更多作品</van-button>
+        <van-button type="primary" size="small" round @click="goHome">打开辰漫坊看更多作品</van-button>
       </van-empty>
     </div>
 
@@ -68,7 +68,7 @@
           <van-icon name="arrow" class="sp-arrow" />
         </div>
 
-        <p class="sp-foot">来自辰汇客 · {{ datetime(d.createdTime) }}</p>
+        <p class="sp-foot">来自辰漫坊 · {{ datetime(d.createdTime) }}</p>
       </section>
 
       <AppCta />
@@ -124,8 +124,8 @@ async function load() {
     d.value = res
     // 微信/浏览器分享卡与标签页标题按当前作品动态设置
     setShareMeta(
-      `${res.title} · 辰汇客`,
-      res.description || `${res.authorName || '创作者'}的${res.workTypeText || '作品'}，来自辰汇客作品广场`
+      `${res.title} · 辰漫坊`,
+      res.description || `${res.authorName || '创作者'}的${res.workTypeText || '作品'}，来自辰漫坊作品广场`
     )
   } catch (e) {
     error.value = true

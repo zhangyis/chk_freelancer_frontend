@@ -50,6 +50,9 @@ body {
     font-size: 12px;
     color: #8d94a6;
     margin-top: 4px;
+    /* 路径/接口名等长串必须折行，否则会顶出横向滚动条 */
+    word-break: break-word;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -73,6 +76,8 @@ body {
   border: 1px solid #eef0f5;
   border-radius: 8px;
   padding: 14px 16px;
+  /* 网格子项默认 min-width:auto，长数字/长文案会把卡片撑宽 */
+  min-width: 0;
 
   .label {
     font-size: 12px;
@@ -83,11 +88,13 @@ body {
     font-size: 24px;
     font-weight: 600;
     margin-top: 6px;
+    word-break: break-word;
   }
 
   .foot {
     font-size: 11px;
     color: #a0a6b8;
     margin-top: 4px;
+    word-break: break-word;
   }
 }

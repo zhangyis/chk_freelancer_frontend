@@ -17,7 +17,7 @@
 
     <div v-else-if="error" class="sp-fail">
       <van-empty image="error" :description="errMsg">
-        <van-button type="primary" size="small" round @click="goHome">打开辰汇客</van-button>
+        <van-button type="primary" size="small" round @click="goHome">打开辰漫坊</van-button>
       </van-empty>
     </div>
 
@@ -105,8 +105,8 @@ async function load() {
     }
     d.value = res
     setShareMeta(
-      `${res.authorName || '创作者'}的主页 · 辰汇客`,
-      `${res.authorName || '创作者'}在辰汇客发布了 ${res.workCount || 0} 件作品，来看看`
+      `${res.authorName || '创作者'}的主页 · 辰漫坊`,
+      `${res.authorName || '创作者'}在辰漫坊发布了 ${res.workCount || 0} 件作品，来看看`
     )
   } catch (e) {
     error.value = true

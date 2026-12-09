@@ -4,7 +4,7 @@
       <div class="brand">
         <div class="mark">辰</div>
         <div>
-          <div class="name">辰汇客 · 运营后台</div>
+          <div class="name">辰漫坊 · 运营后台</div>
           <div class="sub">审核、交易、财务、权限</div>
         </div>
       </div>
@@ -32,11 +32,12 @@
 
 <script setup>
 import { ref, reactive } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
 import { useUserStore } from '@/store/user'
 
+const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const loading = ref(false)
@@ -47,7 +48,10 @@ async function onSubmit() {
   try {
     await userStore.login(form)
     ElMessage.success('登录成功')
-    router.replace('/dashboard')
+    // 登录成功回原页：401 跳转/守卫拦截都会带 redirect（如 /dashboard?range=D30）
+    const redirect = route.query.redirect
+    const target = typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/dashboard'
+    router.replace(target === '/login' ? '/dashboard' : target)
   } finally {
     loading.value = false
   }

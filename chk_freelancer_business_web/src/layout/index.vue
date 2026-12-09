@@ -4,7 +4,7 @@
       <div class="brand">
         <div class="mark">辰</div>
         <div class="text">
-          <div class="name">辰汇客</div>
+          <div class="name">辰漫坊</div>
           <div class="sub">需求方工作台</div>
         </div>
       </div>

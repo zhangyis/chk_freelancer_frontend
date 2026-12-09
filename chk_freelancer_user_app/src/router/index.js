@@ -53,7 +53,7 @@ const routes = [
 const router = createRouter({ history: createWebHashHistory(), routes })
 
 router.beforeEach((to, from, next) => {
-  document.title = to.meta?.title ? `${to.meta.title} · 辰汇客` : '辰汇客'
+  document.title = to.meta?.title ? `${to.meta.title} · 辰漫坊` : '辰漫坊'
   if (to.meta?.public) return next()
   if (!getToken()) return next({ path: '/login', query: { redirect: to.fullPath } })
   next()

@@ -4,11 +4,11 @@
     <div class="cta-brand">
       <span class="cta-logo">辰</span>
       <span class="cta-text">
-        <b>辰汇客</b>
+        <b>辰漫坊</b>
         <i>AI 漫剧接单 · 派单</i>
       </span>
     </div>
-    <van-button class="cta-btn" type="primary" round @click="open">打开辰汇客</van-button>
+    <van-button class="cta-btn" type="primary" round @click="open">打开辰漫坊</van-button>
   </div>
 </template>
 

@@ -32,7 +32,7 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to, from, next) => {
-  document.title = to.meta?.title ? `${to.meta.title} · 辰汇客` : '辰汇客'
+  document.title = to.meta?.title ? `${to.meta.title} · 辰漫坊` : '辰漫坊'
 
   if (to.meta?.public) {
     next()

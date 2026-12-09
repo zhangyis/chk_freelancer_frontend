@@ -15,11 +15,14 @@
       </div>
     </div>
 
-    <el-result v-if="missed" icon="info" title="看板接口暂无响应">
-      <template #sub-title>
-        backend 未响应 /api/backend/dashboard/overview，请确认服务已启动并已加载看板接口。
-      </template>
-    </el-result>
+    <EmptyState
+      v-if="missed"
+      title="看板接口暂无响应"
+      description="backend 未响应 /api/backend/dashboard/overview（服务未启动或该接口未实现）。接口恢复后点「重新加载」即可。"
+      icon="！"
+    >
+      <el-button :loading="loading" @click="load">重新加载</el-button>
+    </EmptyState>
 
     <template v-else>
       <div class="stat-row">
@@ -68,6 +71,7 @@ import { LineChart, BarChart, PieChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { fetchDashboardOverview, DASHBOARD_RANGES } from '@/features/dashboard/api'
+import EmptyState from '@/components/EmptyState.vue'
 import { money, datetime } from '@/utils/format'
 
 // 按需注册：只装看板用到的图表与组件，避免整包 echarts 进首屏
@@ -252,6 +256,7 @@ onBeforeUnmount(() => {
 .actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -275,6 +280,8 @@ onBeforeUnmount(() => {
 .chart-card {
   position: relative;
   padding-bottom: 12px;
+  /* 网格子项默认 min-width:auto 会被 echarts 画布撑宽，这里归零 */
+  min-width: 0;
 }
 
 .sec-title {
@@ -282,6 +289,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
   margin-bottom: 8px;
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
 }

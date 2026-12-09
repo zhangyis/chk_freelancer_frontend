@@ -2,7 +2,7 @@
   "name": "chk_freelancer_backend_web",
   "version": "1.0.0",
   "private": true,
-  "description": "辰汇客 · 平台运营后台",
+  "description": "辰漫坊 · 平台运营后台",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

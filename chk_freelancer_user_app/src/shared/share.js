@@ -68,7 +68,7 @@ export async function copyText(text) {
  * 动态设置 H5 分享元信息（O15）
  * <p>
  * 微信内打开的是 SPA，index.html 里的 title/description 是全局的；
- * 落地页拿到数据后要按当前作品/需求改写，否则一屏分享卡全是「辰汇客 · 接单」。
+ * 落地页拿到数据后要按当前作品/需求改写，否则一屏分享卡全是「辰漫坊 · 接单」。
  */
 export function setShareMeta(title, description) {
   if (title) document.title = title

@@ -4,7 +4,7 @@
       <div class="brand">
         <div class="mark">辰</div>
         <div class="text">
-          <div class="name">辰汇客</div>
+          <div class="name">辰漫坊</div>
           <div class="sub">运营后台</div>
         </div>
       </div>
@@ -31,9 +31,14 @@ import Navbar from './components/Navbar.vue'
 <style scoped lang="scss">
 .layout {
   height: 100vh;
+  /* 页面级不出现横向滚动条：溢出只在内容区内部纵向滚动 */
+  overflow: hidden;
 }
 
 .aside {
+  /* 固定侧边栏宽度：内容再宽也不压缩菜单（窄窗口下曾出现菜单被挤扁） */
+  flex: 0 0 208px;
+  width: 208px;
   background: #151a2d;
   display: flex;
   flex-direction: column;
@@ -75,6 +80,8 @@ import Navbar from './components/Navbar.vue'
 
 .right {
   background: #f4f6fa;
+  /* min-width:0 + overflow:hidden：右侧容器不因内容最小宽度撑开，避免顶掉侧边栏 */
+  min-width: 0;
   overflow: hidden;
 }
 
@@ -86,6 +93,9 @@ import Navbar from './components/Navbar.vue'
 
 .main {
   padding: 0;
+  min-width: 0;
+  /* 横向一律不滚（长文案走折行），纵向正常滚动 */
+  overflow-x: hidden;
   overflow-y: auto;
 }
 

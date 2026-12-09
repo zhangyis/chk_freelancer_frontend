@@ -2,14 +2,14 @@
   <div class="login-page">
     <div class="brand-side">
       <div class="brand-inner">
-        <div class="logo">辰汇客</div>
+        <div class="logo">辰漫坊</div>
         <h1>把漫剧的每一个镜头<br />都变成可验收的交付</h1>
         <ul class="points">
           <li><span class="dot" />按镜头验收，返工只重做被标记的那几镜</li>
           <li><span class="dot" />资金全程托管，验收通过才解冻</li>
           <li><span class="dot" />一致性基准固化在订单快照，判责有据可依</li>
         </ul>
-        <div class="foot">薪创 · 辰汇客 · 需求方工作台</div>
+        <div class="foot">薪创 · 辰漫坊 · 需求方工作台</div>
       </div>
     </div>
 
@@ -112,14 +112,14 @@ const agreementTitle = ref('用户协议')
 const agreementHtml = ref('')
 const AGREEMENTS = {
   user: {
-    title: '辰汇客用户协议（摘要）',
+    title: '辰漫坊用户协议（摘要）',
     html: '<p>1. 企业账号须以真实企业主体注册，成员账号由企业主邀请后使用，账号行为由企业承担。</p>'
       + '<p>2. 平台提供需求发布、资金托管、镜头级验收工具，交付与验收以订单快照为准。</p>'
       + '<p>3. 严禁虚假需求、恶意拒收、绕过平台私下交易；违规企业将被限制发布与付款功能。</p>'
       + '<p>4. 完整条款以平台公示的正式协议为准。</p>'
   },
   privacy: {
-    title: '辰汇客隐私政策（摘要）',
+    title: '辰漫坊隐私政策（摘要）',
     html: '<p>1. 我们仅收集登录与服务必需的信息：手机号、企业与成员资料、需求与订单数据。</p>'
       + '<p>2. 手机号用于登录验证与订单通知，页面展示默认脱敏。</p>'
       + '<p>3. 未经您同意，不会将企业及个人信息提供给第三方，法律法规另有规定的除外。</p>'

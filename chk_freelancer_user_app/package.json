@@ -2,7 +2,7 @@
   "name": "chk_freelancer_user_app",
   "version": "1.0.0",
   "private": true,
-  "description": "辰汇客 · C 端接单人 H5",
+  "description": "辰漫坊 · C 端接单人 H5",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
