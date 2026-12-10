@@ -107,7 +107,8 @@ const categoryOptions = [
   { value: 'CONTENT', label: '内容' },
   { value: 'CREDIT', label: '信誉' },
   { value: 'REPORT', label: '举报' },
-  { value: 'APPEAL', label: '申诉' }
+  { value: 'APPEAL', label: '申诉' },
+  { value: 'ENTERPRISE', label: '企业成员' }
 ]
 
 const form = ref({ notifyType: '', sceneName: '', titleTpl: '', contentTpl: '', remark: '', enabledBool: true })
