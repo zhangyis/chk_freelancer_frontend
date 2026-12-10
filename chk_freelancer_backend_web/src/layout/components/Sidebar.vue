@@ -41,6 +41,28 @@ const openeds = computed(() => menuRoutes.filter((m) => m.children).map((m) => m
   flex: 1;
   overflow-y: auto;
   padding: 6px 0;
+  /* 侧边栏滚动条：暗色细条（原生滚动条在深色侧栏上会显示成白色宽条，看起来像页面错乱） */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.22);
+    border-radius: 3px;
+  }
+  &::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  &:hover::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.34);
+  }
 
   :deep(.el-menu-item),
   :deep(.el-sub-menu__title) {

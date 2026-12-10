@@ -280,7 +280,7 @@ async function load() {
   query.value.startTime = range.value?.[0] || ''
   query.value.endTime = range.value?.[1] || ''
   const payload = { ...query.value }
-  payload.creatorId = payload.creatorId ? Number(payload.creatorId) : null
+  payload.creatorId = payload.creatorId || null
   try {
     const res = await pageCredit(payload)
     rows.value = res.list || []
@@ -355,7 +355,7 @@ async function submitAdjust() {
   }
   acting.value = true
   try {
-    const res = await adjustCredit({ creatorId: Number(adjustForm.value.creatorId), delta, remark: adjustForm.value.remark.trim() })
+    const res = await adjustCredit({ creatorId: adjustForm.value.creatorId, delta, remark: adjustForm.value.remark.trim() })
     ElMessage.success(res.message || '调整完成')
     adjustDialog.value = false
     load()
@@ -376,7 +376,7 @@ async function submitRevoke() {
   try {
     const res = await revokeCredit({
       creatorId: creator.value.id,
-      refId: Number(revokeForm.value.refId),
+      refId: revokeForm.value.refId,
       remark: revokeForm.value.remark.trim()
     })
     ElMessage.success(res.message || '回滚完成')
@@ -396,7 +396,7 @@ async function submitPenalty() {
   }
   acting.value = true
   try {
-    const res = await penalizeReport({ reportId: Number(revokeForm.value.refId), remark: revokeForm.value.remark || '' })
+    const res = await penalizeReport({ reportId: revokeForm.value.refId, remark: revokeForm.value.remark || '' })
     ElMessage.success(res.message || '处理完成')
     openCreator(creator.value.id)
     load()

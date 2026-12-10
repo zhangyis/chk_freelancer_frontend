@@ -173,12 +173,12 @@ onMounted(async () => {
 
   // 从其他页面带参数进来：按订单/需求/创作者打开会话
   if (route.query.sessionId) {
-    openChat(Number(route.query.sessionId))
+    openChat(route.query.sessionId)
   } else if (route.query.orderId || route.query.demandId || route.query.creatorId) {
     const data = await openSession({
-      orderId: route.query.orderId ? Number(route.query.orderId) : null,
-      demandId: route.query.demandId ? Number(route.query.demandId) : null,
-      creatorId: route.query.creatorId ? Number(route.query.creatorId) : null
+      orderId: route.query.orderId || null,
+      demandId: route.query.demandId || null,
+      creatorId: route.query.creatorId || null
     })
     await loadSessions()
     openChat(data.session.id)

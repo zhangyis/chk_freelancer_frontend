@@ -147,7 +147,7 @@ async function load() {
     const payload = {
       pageNum: query.pageNum,
       pageSize: query.pageSize,
-      enterpriseId: query.enterpriseId ? Number(query.enterpriseId) : undefined,
+      enterpriseId: query.enterpriseId || undefined,
       action: query.action || undefined,
       targetType: query.targetType || undefined,
       operatorName: query.operatorName || undefined,

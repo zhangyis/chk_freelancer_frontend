@@ -244,7 +244,8 @@ const submitting = ref(false)
 const list = ref([])
 const stat = ref(null)
 const demands = ref([])
-const demandId = ref(route.query.demandId ? Number(route.query.demandId) : null)
+// tinyid 19 位 id 超过 JS 安全整数，必须保持字符串（Number() 会丢精度导致查不到申请）
+const demandId = ref(route.query.demandId || null)
 
 const assignVisible = ref(false)
 const rejectVisible = ref(false)
