@@ -43,7 +43,7 @@ export const menuRoutes = [
       { path: '/finance/service-fee', meta: { title: '平台服务费', icon: 'Coin' }, component: () => import('@/features/finance/views/service-fee.vue') },
       { path: '/finance/settlement', meta: { title: '结算流水', icon: 'Wallet' }, component: () => import('@/features/finance/views/transaction.vue') },
       { path: '/finance/invoice', meta: { title: '发票列表', icon: 'Tickets' }, component: () => import('@/features/finance/views/invoice.vue') },
-      { path: '/finance/tax', meta: { title: '个税申报', icon: 'CreditCard' }, component: () => import('@/features/error/views/Placeholder.vue') }
+      { path: '/finance/tax', meta: { title: '个税申报', icon: 'CreditCard' }, component: () => import('@/features/tax/views/list.vue') }
     ]
   },
   {
@@ -60,7 +60,7 @@ export const menuRoutes = [
     meta: { title: '运营与系统', icon: 'Setting' },
     children: [
       { path: '/ops/style', meta: { title: '画风词库', icon: 'Brush' }, component: () => import('@/features/style/views/list.vue') },
-      { path: '/ops/rank', meta: { title: '榜单与活动', icon: 'Trophy' }, component: () => import('@/features/error/views/Placeholder.vue') },
+      { path: '/ops/rank', meta: { title: '榜单与活动', icon: 'Trophy' }, component: () => import('@/features/rank/views/list.vue') },
       { path: '/system/config', meta: { title: '系统配置', icon: 'Setting' }, component: () => import('@/features/cfg/views/config.vue') },
       { path: '/system/dict', meta: { title: '数据字典', icon: 'Collection' }, component: () => import('@/features/cfg/views/dict.vue') },
       { path: '/system/notify', meta: { title: '通知模板', icon: 'Bell' }, component: () => import('@/features/cfg/views/notify.vue') },
