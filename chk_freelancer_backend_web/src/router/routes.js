@@ -22,7 +22,7 @@ export const menuRoutes = [
       { path: '/audit/work', meta: { title: '作品审核', icon: 'Picture' }, component: () => import('@/features/work/views/list.vue') },
       { path: '/audit/package', meta: { title: '整包审核', icon: 'GoodsFilled' }, component: () => import('@/features/package/views/list.vue') },
       { path: '/audit/demand', meta: { title: '需求审核', icon: 'Document' }, component: () => import('@/features/demand/views/list.vue') },
-      { path: '/audit/ip', meta: { title: 'IP 授权核验', icon: 'Key' }, component: () => import('@/features/error/views/Placeholder.vue') },
+      { path: '/audit/ip', meta: { title: 'IP 授权核验', icon: 'Key' }, component: () => import('@/features/ip/views/list.vue') },
       { path: '/audit/report', meta: { title: '举报处理', icon: 'Warning' }, component: () => import('@/features/report/views/list.vue') },
       { path: '/audit/appeal', meta: { title: '申诉复核', icon: 'ChatDotSquare' }, component: () => import('@/features/report/views/appeal.vue') },
       { path: '/audit/risk', meta: { title: '刷分检测', icon: 'DataAnalysis' }, component: () => import('@/features/risk/views/list.vue') }
@@ -59,7 +59,7 @@ export const menuRoutes = [
   {
     meta: { title: '运营与系统', icon: 'Setting' },
     children: [
-      { path: '/ops/style', meta: { title: '画风词库', icon: 'Brush' }, component: () => import('@/features/error/views/Placeholder.vue') },
+      { path: '/ops/style', meta: { title: '画风词库', icon: 'Brush' }, component: () => import('@/features/style/views/list.vue') },
       { path: '/ops/rank', meta: { title: '榜单与活动', icon: 'Trophy' }, component: () => import('@/features/error/views/Placeholder.vue') },
       { path: '/system/config', meta: { title: '系统配置', icon: 'Setting' }, component: () => import('@/features/cfg/views/config.vue') },
       { path: '/system/dict', meta: { title: '数据字典', icon: 'Collection' }, component: () => import('@/features/cfg/views/dict.vue') },
