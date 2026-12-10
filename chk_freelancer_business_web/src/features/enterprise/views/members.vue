@@ -8,7 +8,7 @@
         </div>
       </div>
       <div class="header-actions">
-        <el-button @click="load">刷新</el-button>
+        <el-button @click="refresh">刷新</el-button>
         <el-button type="primary" v-perm="'member.manage'" @click="openInvite">邀请成员</el-button>
       </div>
     </div>
@@ -20,7 +20,7 @@
           placeholder="姓名 / 手机号"
           clearable
           style="width: 200px"
-          @keyup.enter="load"
+          @keyup.enter="search"
         />
         <el-select v-model="query.roleCode" placeholder="全部角色" clearable style="width: 160px">
           <el-option v-for="r in roleOptions" :key="r.code" :label="r.name" :value="r.code" />
@@ -30,9 +30,9 @@
           <el-option label="已停用" :value="2" />
           <el-option label="已移除" :value="0" />
         </el-select>
-        <el-button type="primary" plain @click="load">查询</el-button>
+        <el-button type="primary" plain @click="search">查询</el-button>
         <el-button @click="resetQuery">重置</el-button>
-        <span class="tips">共 {{ members.length }} 名成员</span>
+        <span class="tips">共 {{ page.total }} 名成员</span>
       </div>
 
       <el-table :data="members" size="default" row-key="id">
@@ -96,41 +96,110 @@
           <el-empty description="还没有成员，点击右上角「邀请成员」按手机号邀请" :image-size="70" />
         </template>
       </el-table>
+
+      <div class="pager">
+        <el-pagination
+          v-model:current-page="page.pageNum"
+          v-model:page-size="page.pageSize"
+          :total="page.total"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next, jumper"
+          background
+          @current-change="loadMembers"
+          @size-change="onSizeChange"
+        />
+      </div>
     </div>
 
-    <!-- 操作记录（成员/角色变更审计，B 端可查） -->
+    <!-- 操作记录（成员/角色变更审计） -->
     <div class="page-card">
-      <div class="card-title">操作记录</div>
-      <el-timeline v-if="auditLogs.length" class="timeline">
-        <el-timeline-item
-          v-for="log in auditLogs"
-          :key="log.id"
-          :timestamp="datetime(log.createdTime)"
-          :type="timelineType(log.action)"
-        >
-          <div class="log-title">{{ log.actionDesc }}</div>
-          <div class="log-desc">
-            {{ log.remark || '—' }}
-            <span v-if="log.fromStatus || log.toStatus" class="log-flow">
-              （{{ log.fromStatus || '—' }} → {{ log.toStatus || '—' }}）
+      <div class="card-title-row">
+        <span class="card-title">操作记录</span>
+        <span class="sub-tip">谁、在什么时间、对谁做了什么，全部留痕</span>
+      </div>
+      <div class="filters">
+        <el-input
+          v-model="auditQuery.operatorName"
+          placeholder="操作人"
+          clearable
+          style="width: 150px"
+          @keyup.enter="searchAudit"
+        />
+        <el-select v-model="auditQuery.action" placeholder="全部动作" clearable style="width: 170px">
+          <el-option v-for="a in ACTION_OPTIONS" :key="a.value" :label="a.label" :value="a.value" />
+        </el-select>
+        <el-select v-model="auditQuery.targetType" placeholder="全部对象" clearable style="width: 140px">
+          <el-option v-for="t in TARGET_OPTIONS" :key="t.value" :label="t.label" :value="t.value" />
+        </el-select>
+        <el-date-picker
+          v-model="auditQuery.range"
+          type="datetimerange"
+          range-separator="至"
+          start-placeholder="开始时间"
+          end-placeholder="结束时间"
+          value-format="YYYY-MM-DD HH:mm:ss"
+          style="width: 340px"
+        />
+        <el-button type="primary" plain @click="searchAudit">查询</el-button>
+        <el-button @click="resetAudit">重置</el-button>
+      </div>
+
+      <el-table :data="auditLogs" size="small" row-key="id">
+        <el-table-column label="时间" width="160">
+          <template #default="{ row }">{{ datetime(row.createdTime) }}</template>
+        </el-table-column>
+        <el-table-column label="操作人" width="120">
+          <template #default="{ row }">{{ row.operatorName || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="动作" width="140">
+          <template #default="{ row }">
+            <el-tag size="small" effect="plain" :type="timelineType(row.action)">{{ row.actionDesc || row.action }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="对象" width="130">
+          <template #default="{ row }">
+            <span>{{ targetLabel(row.targetType) }}</span>
+            <span v-if="row.targetId" class="text-muted tiny"> #{{ shortId(row.targetId) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="详情" min-width="260" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span>{{ row.remark || '—' }}</span>
+            <span v-if="row.fromStatus || row.toStatus" class="log-flow">
+              （{{ row.fromStatus || '—' }} → {{ row.toStatus || '—' }}）
             </span>
-          </div>
-          <div class="log-op">操作人：{{ log.operatorName || '—' }}</div>
-        </el-timeline-item>
-      </el-timeline>
-      <el-empty v-else description="暂无操作记录" :image-size="60" />
+          </template>
+        </el-table-column>
+        <template #empty>
+          <el-empty description="暂无操作记录" :image-size="60" />
+        </template>
+      </el-table>
+
+      <div class="pager">
+        <el-pagination
+          v-model:current-page="auditPage.pageNum"
+          v-model:page-size="auditPage.pageSize"
+          :total="auditPage.total"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next, jumper"
+          background
+          small
+          @current-change="loadAudit"
+          @size-change="onAuditSizeChange"
+        />
+      </div>
     </div>
 
     <!-- 邀请成员 -->
     <el-dialog v-model="inviteVisible" title="邀请成员" width="460px">
-      <el-form :model="inviteForm" label-width="80px">
-        <el-form-item label="姓名" required>
+      <el-form ref="inviteFormRef" :model="inviteForm" :rules="inviteRules" label-width="80px">
+        <el-form-item label="姓名" prop="name">
           <el-input v-model="inviteForm.name" placeholder="成员姓名" maxlength="20" />
         </el-form-item>
-        <el-form-item label="手机号" required>
+        <el-form-item label="手机号" prop="mobile">
           <el-input v-model="inviteForm.mobile" placeholder="11 位手机号" maxlength="11" />
         </el-form-item>
-        <el-form-item label="角色" required>
+        <el-form-item label="角色" prop="roleCode">
           <el-select v-model="inviteForm.roleCode" placeholder="请选择角色" style="width: 100%">
             <el-option v-for="r in roleOptions" :key="r.code" :label="r.name" :value="r.code">
               <span>{{ r.name }}</span>
@@ -210,6 +279,24 @@ import {
 } from '@/features/enterprise/api'
 import { datetime } from '@/utils/format'
 
+const ACTION_OPTIONS = [
+  { value: 'MEMBER_INVITE', label: '邀请成员' },
+  { value: 'MEMBER_ROLE', label: '修改成员角色' },
+  { value: 'MEMBER_ENABLE', label: '启用成员' },
+  { value: 'MEMBER_DISABLE', label: '停用成员' },
+  { value: 'MEMBER_REMOVE', label: '移除成员' },
+  { value: 'ROLE_CREATE', label: '新建角色' },
+  { value: 'ROLE_UPDATE', label: '修改角色权限' },
+  { value: 'ROLE_DELETE', label: '删除角色' },
+  { value: 'ROLE_COPY', label: '复制角色' }
+]
+
+const TARGET_OPTIONS = [
+  { value: 'MEMBER', label: '成员' },
+  { value: 'ROLE', label: '角色' },
+  { value: 'ENTERPRISE', label: '企业' }
+]
+
 const loading = ref(false)
 const saving = ref(false)
 const members = ref([])
@@ -217,14 +304,28 @@ const roleOptions = ref([])
 const auditLogs = ref([])
 
 const query = reactive({ keyword: '', status: '', roleCode: '' })
+const page = reactive({ pageNum: 1, pageSize: 10, total: 0 })
+
+const auditQuery = reactive({ operatorName: '', action: '', targetType: '', range: [] })
+const auditPage = reactive({ pageNum: 1, pageSize: 10, total: 0 })
 
 const inviteVisible = ref(false)
 const roleVisible = ref(false)
 const detailVisible = ref(false)
+const inviteFormRef = ref(null)
 const inviteForm = reactive({ name: '', mobile: '', roleCode: '' })
 const current = ref({})
 const newRoleCode = ref('')
 const detail = ref({})
+
+const inviteRules = {
+  name: [{ required: true, message: '请输入成员姓名', trigger: 'blur' }],
+  mobile: [
+    { required: true, message: '请输入手机号', trigger: 'blur' },
+    { pattern: /^1[3-9]\d{9}$/, message: '手机号格式不正确', trigger: 'blur' }
+  ],
+  roleCode: [{ required: true, message: '请选择角色', trigger: 'change' }]
+}
 
 const statusOf = (status) => ({
   1: { label: '正常', tag: 'success' },
@@ -239,20 +340,64 @@ function timelineType(action) {
   return 'success'
 }
 
-async function load() {
+function targetLabel(targetType) {
+  const hit = TARGET_OPTIONS.find((t) => t.value === targetType)
+  return hit ? hit.label : (targetType || '—')
+}
+
+function shortId(id) {
+  const s = String(id || '')
+  return s.length > 8 ? `…${s.slice(-6)}` : s
+}
+
+/**
+ * 兼容两种后端返回：分页对象 { list, total } 或旧版直接返回数组。
+ * 旧实现未分页时前端也能正常展示（本地按 total=list.length 兜底）。
+ */
+function normalizePage(res) {
+  if (Array.isArray(res)) {
+    return { list: res, total: res.length }
+  }
+  const list = res?.list || []
+  const total = typeof res?.total === 'number' ? res.total : list.length
+  return { list, total }
+}
+
+function memberPayload() {
+  return {
+    pageNum: page.pageNum,
+    pageSize: page.pageSize,
+    keyword: query.keyword || undefined,
+    status: query.status === '' || query.status === null ? undefined : query.status,
+    roleCode: query.roleCode || undefined
+  }
+}
+
+async function loadMembers() {
   loading.value = true
   try {
-    const payload = {
-      keyword: query.keyword || undefined,
-      status: query.status === '' || query.status === null ? undefined : query.status,
-      roleCode: query.roleCode || undefined
-    }
-    const [list, logs] = await Promise.all([queryMembers(payload), getAuditLogs()])
-    members.value = list || []
-    auditLogs.value = logs || []
+    const { list, total } = normalizePage(await queryMembers(memberPayload()))
+    members.value = list
+    page.total = total
   } finally {
     loading.value = false
   }
+}
+
+async function loadAudit() {
+  const [startTime, endTime] = auditQuery.range || []
+  const payload = {
+    pageNum: auditPage.pageNum,
+    pageSize: auditPage.pageSize,
+    operatorName: auditQuery.operatorName || undefined,
+    action: auditQuery.action || undefined,
+    targetType: auditQuery.targetType || undefined,
+    startTime: startTime || undefined,
+    endTime: endTime || undefined
+  }
+  const { list, total } = normalizePage(await getAuditLogs(payload))
+  auditLogs.value = list
+  auditPage.total = total
 }
 
 async function loadRoles() {
@@ -263,32 +408,98 @@ async function loadRoles() {
   }
 }
 
+async function refresh() {
+  page.pageNum = 1
+  auditPage.pageNum = 1
+  await Promise.all([loadMembers(), loadAudit()])
+}
+
+function search() {
+  page.pageNum = 1
+  loadMembers()
+}
+
+function onSizeChange() {
+  page.pageNum = 1
+  loadMembers()
+}
+
+function searchAudit() {
+  auditPage.pageNum = 1
+  loadAudit()
+}
+
+function onAuditSizeChange() {
+  auditPage.pageNum = 1
+  loadAudit()
+}
+
 function resetQuery() {
   query.keyword = ''
   query.status = ''
   query.roleCode = ''
-  load()
+  page.pageNum = 1
+  loadMembers()
+}
+
+function resetAudit() {
+  auditQuery.operatorName = ''
+  auditQuery.action = ''
+  auditQuery.targetType = ''
+  auditQuery.range = []
+  auditPage.pageNum = 1
+  loadAudit()
 }
 
 function openInvite() {
   Object.assign(inviteForm, { name: '', mobile: '', roleCode: roleOptions.value[0]?.code || '' })
   inviteVisible.value = true
+  inviteFormRef.value?.clearValidate()
 }
 
 async function submitInvite() {
-  if (!inviteForm.name || !/^1[3-9]\d{9}$/.test(inviteForm.mobile) || !inviteForm.roleCode) {
-    ElMessage.warning('请填写姓名、正确手机号并选择角色')
-    return
+  if (inviteFormRef.value) {
+    try {
+      await inviteFormRef.value.validate()
+    } catch (e) {
+      return
+    }
   }
   saving.value = true
   try {
-    await inviteMember(inviteForm)
-    ElMessage.success('已发送邀请')
+    const res = await inviteMember(inviteForm)
     inviteVisible.value = false
-    load()
+    await afterInvite(res)
+    await Promise.all([loadMembers(), loadAudit()])
   } finally {
     saving.value = false
   }
+}
+
+/**
+ * 邀请结果差异化提示：已绑定账号 / 未注册待激活，两种后续动作完全不同
+ */
+async function afterInvite(res) {
+  if (!res || typeof res !== 'object') {
+    ElMessage.success('已发送邀请')
+    return
+  }
+  const who = res.mobileMasked || inviteForm.mobile
+  const role = res.roleName || '所选角色'
+  if (res.bound) {
+    await ElMessageBox.alert(
+      `${who} 已有企业账号，已直接加入本企业并设为「${role}」，对方刷新页面即可看到新权限。`,
+      '邀请成功',
+      { type: 'success', confirmButtonText: '知道了' }
+    )
+    return
+  }
+  await ElMessageBox.alert(
+    `${who} 尚未注册企业账号，已登记为「待激活」成员（角色：${role}）。\n` +
+      'TA 用该手机号验证码登录后会自动建号并立即生效，无需再次邀请。',
+    '已登记，待对方登录激活',
+    { type: 'warning', confirmButtonText: '知道了' }
+  )
 }
 
 function openChangeRole(row) {
@@ -302,12 +513,23 @@ async function submitRole() {
     ElMessage.warning('请选择角色')
     return
   }
+  if (newRoleCode.value === current.value.roleCode) {
+    ElMessage.info('角色未变化')
+    return
+  }
+  const target = roleOptions.value.find((r) => r.code === newRoleCode.value)
+  await ElMessageBox.confirm(
+    `确认把 ${current.value.name} 的角色从「${current.value.roleName}」改为「${target?.name || newRoleCode.value}」？` +
+      '改完该成员立即按新权限生效。',
+    '修改角色',
+    { type: 'warning', confirmButtonText: '确认修改' }
+  )
   saving.value = true
   try {
     await updateMemberRole(current.value.id, { roleCode: newRoleCode.value })
     ElMessage.success('已修改，该成员刷新后生效')
     roleVisible.value = false
-    load()
+    await Promise.all([loadMembers(), loadAudit()])
   } finally {
     saving.value = false
   }
@@ -315,25 +537,24 @@ async function submitRole() {
 
 async function toggleStatus(row, status) {
   const label = status === 2 ? '停用' : '启用'
-  if (status === 2) {
-    await ElMessageBox.confirm(
-      `停用后该成员立即被踢下线，且无法再登录企业工作台。确认停用 ${row.name}？`,
-      '停用成员',
-      { type: 'warning' }
-    )
-  }
+  const tip = status === 2
+    ? `停用后该成员立即被踢下线，且无法再登录企业工作台。确认停用 ${row.name}？`
+    : `启用后 ${row.name} 可重新登录企业工作台并按当前角色权限操作。确认启用？`
+  await ElMessageBox.confirm(tip, `${label}成员`, { type: 'warning', confirmButtonText: `确认${label}` })
   await updateMemberStatus(row.id, status)
   ElMessage.success(`已${label}`)
-  load()
+  await Promise.all([loadMembers(), loadAudit()])
 }
 
 async function remove(row) {
-  await ElMessageBox.confirm(`确认移除成员 ${row.name}？移除后需重新邀请才能恢复。`, '移除成员', {
-    type: 'warning'
-  })
+  await ElMessageBox.confirm(
+    `确认移除成员 ${row.name}？移除后立即踢下线，需重新邀请才能恢复。`,
+    '移除成员',
+    { type: 'warning', confirmButtonText: '确认移除' }
+  )
   await removeMember(row.id)
   ElMessage.success('已移除')
-  load()
+  await Promise.all([loadMembers(), loadAudit()])
 }
 
 async function openDetail(row) {
@@ -344,7 +565,7 @@ async function openDetail(row) {
 
 onMounted(async () => {
   await loadRoles()
-  await load()
+  await Promise.all([loadMembers(), loadAudit()])
 })
 </script>
 
@@ -368,6 +589,12 @@ onMounted(async () => {
   }
 }
 
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
 .ml6 {
   margin-left: 6px;
 }
@@ -376,37 +603,30 @@ onMounted(async () => {
   font-size: 11px;
 }
 
+.card-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+
+  .sub-tip {
+    font-size: 11.5px;
+    color: #9aa1b1;
+  }
+}
+
 .card-title {
   font-size: 13px;
   font-weight: 600;
   margin-bottom: 10px;
 }
 
-.timeline {
-  padding-left: 4px;
-  max-height: 360px;
-  overflow-y: auto;
-}
-
-.log-title {
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.log-desc {
-  font-size: 12px;
-  color: #6b7280;
-  margin-top: 2px;
+.card-title-row .card-title {
+  margin-bottom: 0;
 }
 
 .log-flow {
   color: #8d94a6;
-}
-
-.log-op {
-  font-size: 11px;
-  color: #b6bccb;
-  margin-top: 2px;
 }
 
 .option-desc {

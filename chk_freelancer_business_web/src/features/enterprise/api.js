@@ -12,7 +12,8 @@ export const inviteMember = (data) => request.post('/enterprise/members', data)
 export const updateMemberRole = (id, data) => request.put(`/enterprise/members/${id}`, data)
 export const updateMemberStatus = (id, status) => request.post(`/enterprise/members/${id}/status`, { status })
 export const removeMember = (id) => request.delete(`/enterprise/members/${id}`)
-export const getAuditLogs = () => request.post('/enterprise/audit-logs', {})
+/** 操作记录：分页 + operatorName / action / targetType / startTime / endTime 筛选 */
+export const getAuditLogs = (data) => request.post('/enterprise/audit-logs', data || {})
 
 /* ---------------- 角色与权限（OPT6） ---------------- */
 export const queryRoles = () => request.post('/enterprise/roles/query')
