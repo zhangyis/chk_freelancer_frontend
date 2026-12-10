@@ -49,9 +49,11 @@ export const menuRoutes = [
   {
     meta: { title: '用户', icon: 'User' },
     children: [
-      { path: '/user/list', meta: { title: '用户管理', icon: 'UserFilled' }, component: () => import('@/features/error/views/Placeholder.vue') },
+      // ENH2：用户管理（C 端创作者 / B 端企业，禁用解禁）
+      { path: '/user/list', meta: { title: '用户管理', icon: 'UserFilled' }, component: () => import('@/features/user/views/list.vue') },
       { path: '/user/credit', meta: { title: '信誉分管理', icon: 'Medal' }, component: () => import('@/features/credit/views/list.vue') },
-      { path: '/user/black', meta: { title: '黑名单', icon: 'CircleClose' }, component: () => import('@/features/error/views/Placeholder.vue') }
+      // ENH2：黑名单（账号/企业，原因+期限+移除）
+      { path: '/user/black', meta: { title: '黑名单', icon: 'CircleClose' }, component: () => import('@/features/blacklist/views/list.vue') }
     ]
   },
   {
@@ -64,7 +66,8 @@ export const menuRoutes = [
       { path: '/system/notify', meta: { title: '通知模板', icon: 'Bell' }, component: () => import('@/features/cfg/views/notify.vue') },
       { path: '/system/mq', meta: { title: 'MQ 配置', icon: 'Connection' }, component: () => import('@/features/mq/views/config.vue') },
       { path: '/system/mq-message', meta: { title: '消息记录', icon: 'Message' }, component: () => import('@/features/mq/views/message.vue') },
-      { path: '/system/role', meta: { title: '角色与权限', icon: 'Lock' }, component: () => import('@/features/error/views/Placeholder.vue') },
+      // ENH2：角色与权限（管理员账号 + 角色权限点）
+      { path: '/system/role', meta: { title: '角色与权限', icon: 'Lock' }, component: () => import('@/features/system/views/role.vue') },
       { path: '/system/log', meta: { title: '操作日志', icon: 'Memo' }, component: () => import('@/features/auditlog/views/list.vue') }
     ]
   }
