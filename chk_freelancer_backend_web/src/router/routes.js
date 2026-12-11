@@ -22,6 +22,8 @@ export const menuRoutes = [
       // ENH2：用户管理（C 端创作者 / B 端企业，禁用解禁）
       { path: '/user/list', meta: { title: '用户管理', icon: 'UserFilled' }, component: () => import('@/features/user/views/list.vue') },
       { path: '/user/credit', meta: { title: '信誉分管理', icon: 'Medal' }, component: () => import('@/features/credit/views/list.vue') },
+      // CR5：企业信用（动态信用分/等级/成长值 + 流水 + 人工调整 + 创作者评价雇主）
+      { path: '/user/credit-enterprise', meta: { title: '企业信用', icon: 'Histogram' }, component: () => import('@/features/credit/views/enterprise.vue') },
       // ENH2：黑名单（账号/企业，原因+期限+移除）
       { path: '/user/black', meta: { title: '黑名单', icon: 'CircleClose' }, component: () => import('@/features/blacklist/views/list.vue') }
     ]

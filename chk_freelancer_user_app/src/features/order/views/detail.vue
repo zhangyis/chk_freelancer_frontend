@@ -33,6 +33,15 @@
         </div>
       </div>
 
+      <!-- CR5：接单确认前先看雇主信用（等级/分数；成长值等字段待接口开放） -->
+      <EmployerCreditCard
+        v-if="showCreditCard"
+        :enterprise-name="employer.enterpriseName"
+        :level="employer.enterpriseLevel"
+        :score="employer.enterpriseCreditScore"
+        hint="确认接单前请核对雇主信用；确认后订单进入创作中，超时未确认会自动取消。"
+      />
+
       <div class="card">
         <div class="sec-title">镜头进度</div>
         <van-progress :percentage="d.progressPercent || 0" stroke-width="6" class="prog" />
@@ -264,10 +273,17 @@
       >
         确认接单（48 小时内）
       </van-button>
+      <!-- CR5：订单完成后可评价雇主（一单一评，已评则查看） -->
+      <van-button v-else-if="canReview" type="primary" block round @click="reviewOpen = true">
+        {{ employer.reviewed ? '查看我的评价' : '评价雇主' }}
+      </van-button>
       <van-button v-else type="primary" block round disabled>
         {{ d.statusDesc || statusFallback(d.status) }}
       </van-button>
     </div>
+
+    <!-- CR5：评价雇主弹窗 -->
+    <ReviewDialog v-model="reviewOpen" :order-id="props.orderId" @submitted="onReviewed" />
   </div>
 </template>
 
@@ -275,6 +291,9 @@
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { showConfirmDialog, showToast } from 'vant'
 import { getOrderDetail, confirmOrder, deliverOrder, uploadDeliverPackage, getReworkOverview } from '@/features/order/api'
+import { getReviewPanel } from '@/features/review/api'
+import EmployerCreditCard from '@/features/review/components/employer-credit-card.vue'
+import ReviewDialog from '@/features/review/components/review-dialog.vue'
 import { money, datetime } from '@/shared/format'
 import ContractPanel from '@/features/contract/components/ContractPanel.vue'
 
@@ -286,6 +305,33 @@ const error = ref(false)
 const confirming = ref(false)
 const d = ref(null)
 const openUnits = ref([])
+
+/* ============ CR5：雇主信用 + 评价雇主 ============ */
+
+const employer = ref({})
+const reviewOpen = ref(false)
+
+/** 接单确认前展示信用卡片；已完成订单只在底部给评价入口 */
+const showCreditCard = computed(() => !!d.value && d.value.status === 'WAIT_CREATOR_CONFIRM' && !!employer.value.enterpriseName)
+
+const canReview = computed(() => !!d.value && ['FINISHED', 'SETTLED'].includes(d.value.status))
+
+/** 评价面板同时提供「企业名/信用分/等级/是否已评」，一次请求覆盖卡片与按钮文案 */
+async function loadEmployer() {
+  const st = d.value?.status
+  if (!['WAIT_CREATOR_CONFIRM', 'FINISHED', 'SETTLED'].includes(st)) return
+  try {
+    employer.value = (await getReviewPanel(props.orderId)) || {}
+  } catch (e) {
+    // 面板不可用不影响订单主流程
+    employer.value = {}
+  }
+}
+
+function onReviewed(panel) {
+  employer.value = { ...employer.value, ...(panel || {}), reviewed: true }
+  emit('changed')
+}
 
 const units = computed(() => d.value?.units || [])
 const timeline = computed(() => d.value?.timeline || [])
@@ -502,6 +548,7 @@ async function load() {
     pkgOk.value = null
     buildDeliverForm()
     loadAllRework()
+    loadEmployer()
   } catch (err) {
     // 登录过期：拦截器已提示并带 redirect 跳登录，这里不闪「加载失败」
     const expired = err?.response?.status === 401 || err?.message === '登录已过期'

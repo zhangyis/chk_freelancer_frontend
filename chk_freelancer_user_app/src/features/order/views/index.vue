@@ -103,6 +103,11 @@
                 <span class="pill">{{ o.acceptGranularityDesc || '-' }}</span>
               </div>
             </div>
+
+            <!-- CR5：订单完成后可直接评价雇主（点按钮不进入详情） -->
+            <div v-if="canReview(o)" class="oc-review">
+              <van-button size="small" round type="primary" plain @click.stop="openReview(o)">评价雇主</van-button>
+            </div>
           </article>
 
           <div class="more">
@@ -114,6 +119,9 @@
         </div>
       </template>
     </div>
+
+    <!-- CR5：评价雇主弹窗（列表直接打开，不必先进详情） -->
+    <ReviewDialog v-model="reviewOpen" :order-id="reviewOrderId" @submitted="onReviewed" />
   </div>
 </template>
 
@@ -122,8 +130,26 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import OrderDetail from '@/features/order/views/detail.vue'
 import MyApplies from '@/features/apply/views/my-applies.vue'
+import ReviewDialog from '@/features/review/components/review-dialog.vue'
 import { getOrderPage } from '@/features/order/api'
 import { money } from '@/shared/format'
+
+/* ============ CR5：订单完成后评价雇主 ============ */
+
+const reviewOpen = ref(false)
+const reviewOrderId = ref(null)
+
+const canReview = (o) => ['FINISHED', 'SETTLED'].includes(o.status)
+
+function openReview(o) {
+  reviewOrderId.value = o.id
+  reviewOpen.value = true
+}
+
+function onReviewed() {
+  // 评价不改变订单状态，列表无需重拉；保留回调便于后续加「已评价」角标
+  reload()
+}
 
 const TAB_STATUS = [
   '',
@@ -471,6 +497,15 @@ onMounted(() => {
       flex-wrap: wrap;
       justify-content: flex-end;
     }
+  }
+
+  /* CR5：订单卡片上的评价入口 */
+  .oc-review {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed #f0eefb;
   }
 }
 

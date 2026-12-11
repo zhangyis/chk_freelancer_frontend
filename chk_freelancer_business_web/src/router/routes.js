@@ -89,6 +89,13 @@ export const menuRoutes = [
         component: () => import('@/features/enterprise/views/index.vue')
       },
       {
+        // CR5：我的信用（动态信用分/等级/成长值 + 涨跌明细 + 收到的评价与回复）
+        path: '/enterprise/credit',
+        name: 'EnterpriseCredit',
+        meta: { title: '我的信用', icon: 'Medal' },
+        component: () => import('@/features/credit/views/index.vue')
+      },
+      {
         // OPT6：成员管理（邀请/停用/移除/详情），权限点 member.manage
         path: '/enterprise/members',
         name: 'EnterpriseMembers',

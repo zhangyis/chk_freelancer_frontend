@@ -1,7 +1,14 @@
 <template>
   <div>
     <!-- 需求详情子页 -->
-    <DemandDetail v-if="view === 'detail'" :demand-id="activeId" @back="backToList" @go-apply="goApply" />
+    <DemandDetail
+      v-if="view === 'detail'"
+      :demand-id="activeId"
+      :enterprise-verified="activeDemand?.enterpriseVerified"
+      :enterprise-type="activeDemand?.enterpriseType"
+      @back="backToList"
+      @go-apply="goApply"
+    />
 
     <!-- 报价子页 -->
     <ApplyForm v-else-if="view === 'apply'" :demand="activeDemand" @back="backToDetail" @submitted="onSubmitted" />

@@ -73,6 +73,14 @@
         </div>
       </section>
 
+      <!-- CR5：雇主信用（需求方认证标识；等级/分数在接单确认前展示） -->
+      <EmployerCreditCard
+        v-if="showEmployer"
+        :verified="Number(enterpriseVerified) === 1"
+        :ent-type="enterpriseType || ''"
+        :hint="creditHint"
+      />
+
       <section class="card">
         <div class="sec-head">
           <span class="sec-title">镜头配比</span>
@@ -199,12 +207,27 @@
 import { ref, computed, onMounted } from 'vue'
 import { getDemandDetail } from '@/features/demand/api'
 import ShareSheet from '@/features/share/components/share-sheet.vue'
+import EmployerCreditCard from '@/features/review/components/employer-credit-card.vue'
 import {
   money, demandStatusText, deliverTypeText, granularityText
 } from '@/shared/format'
 
-const props = defineProps({ demandId: { type: [Number, String], required: true } })
+const props = defineProps({
+  demandId: { type: [Number, String], required: true },
+  /** 大厅列表带下来的需求方认证标识：1 已认证 0 未认证（详情接口不返回企业信息） */
+  enterpriseVerified: { type: [Number, String], default: null },
+  enterpriseType: { type: String, default: '' }
+})
 defineEmits(['back', 'go-apply'])
+
+/** 有认证标识才展示卡片，避免空白卡 */
+const showEmployer = computed(() => props.enterpriseVerified !== null && props.enterpriseVerified !== undefined)
+
+const creditHint = computed(() =>
+  Number(props.enterpriseVerified) === 1
+    ? '需求方已通过企业主体认证；信用等级与分数在接单确认前展示，请以订单页为准。'
+    : '需求方尚未通过企业主体认证，合作时请保留完整沟通记录。'
+)
 
 const loading = ref(false)
 const error = ref(false)
