@@ -43,15 +43,29 @@ const userStore = useUserStore()
 const loading = ref(false)
 const form = reactive({ username: '', password: '' })
 
+/**
+ * 登录成功后的落地地址（DEMA4-3）：
+ * 默认永远是工作台 `/dashboard`；只有「同站相对 + 能解析到真实路由」的 redirect 才回原页。
+ * 防的是过期 redirect 把刚登录的运营带到已下线/不存在的路由（例如旧版链接里的 /admin/dashboard）——
+ * 那样会先命中路由兜底再跳一次，页面看起来像「登录后没回到工作台」。
+ */
+function resolveTarget(raw) {
+  const redirect = typeof raw === 'string' ? raw : ''
+  if (!redirect.startsWith('/') || redirect === '/' || redirect.startsWith('/login')) return '/dashboard'
+  const resolved = router.resolve(redirect)
+  // 命中兜底路由（/:pathMatch(.*)*）说明该地址已不存在，回工作台而不是绕一圈
+  const hitFallback = resolved.matched.some((r) => String(r.path).startsWith('/:pathMatch'))
+  if (hitFallback || resolved.matched.length === 0) return '/dashboard'
+  return redirect
+}
+
 async function onSubmit() {
   loading.value = true
   try {
     await userStore.login(form)
     ElMessage.success('登录成功')
     // 登录成功回原页：401 跳转/守卫拦截都会带 redirect（如 /dashboard?range=D30）
-    const redirect = route.query.redirect
-    const target = typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/dashboard'
-    router.replace(target === '/login' ? '/dashboard' : target)
+    router.replace(resolveTarget(route.query.redirect))
   } finally {
     loading.value = false
   }

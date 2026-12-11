@@ -24,6 +24,26 @@ const service = axios.create({ baseURL: '/api/user', timeout: 20000 })
 /** 401 并发去重：同一时刻只处理一次 */
 let expiredHandling = false
 
+/** 待执行的「清 token 后跳登录」定时器（DEMA4：登录成功时撤销，避免把刚登录的账号又踢回登录页） */
+let expiredTimer = null
+
+/**
+ * 撤销「过期跳登录」：登录 / 注册成功后调用。
+ * <p>
+ * DEMA4（Boss 生产实测「注册后进首页还要二次登录」）：旧实现 401 后先 removeToken，
+ * 再 setTimeout 600ms 才 location.replace 到登录页。这 600ms 内用户若已完成登录/注册
+ * （登录页预填演示账号，一次点击 + 接口约 200ms 就够），定时器随后照样触发，
+ * 把刚登录成功的页面硬跳回登录页 —— 用户看到的就是「登录完还得再登录一次」。
+ * 现在登录成功会撤销定时器；定时器触发时也会再确认一次是否已有新 token。
+ */
+export function cancelPendingExpire() {
+  if (expiredTimer) {
+    clearTimeout(expiredTimer)
+    expiredTimer = null
+  }
+  expiredHandling = false
+}
+
 /** 当前页面地址（含 query，O15 改 hash 路由后取 # 之后的部分），登录页本身返回 null，避免 401 循环 */
 function currentRedirect() {
   const { pathname, search, hash } = window.location
@@ -48,7 +68,11 @@ function loginUrl(redirect) {
  * 已在登录页时直接忽略（否则会「登录页 401 → 再跳登录页」死循环），
  * 并发多个请求同时 401 只提示、只跳一次。
  */
-export function handleTokenExpired() {
+export function handleTokenExpired(failedToken) {
+  const current = getToken()
+  // DEMA4：迟到的 401（旧 token 发出的请求在重新登录后才返回）不能清掉新登录态。
+  // 当前 token 与失败 token 不一致 = 用户已经重新登录过，这次 401 视为过期噪音，直接忽略。
+  if (current && failedToken && current !== failedToken) return
   if (expiredHandling) return
   const redirect = currentRedirect()
   if (!redirect) return
@@ -56,7 +80,13 @@ export function handleTokenExpired() {
   removeToken()
   showToast('登录已过期，请重新登录')
   // 留出提示展示时间，再跳登录并带上回跳地址（交付页可凭 orderId 恢复）
-  setTimeout(() => {
+  expiredTimer = setTimeout(() => {
+    expiredTimer = null
+    // 期间用户已完成登录/注册 → 撤销跳转，保住新登录态（DEMA4）
+    if (getToken()) {
+      expiredHandling = false
+      return
+    }
     window.location.replace(loginUrl(redirect))
     expiredHandling = false
   }, 600)
@@ -65,7 +95,11 @@ export function handleTokenExpired() {
 service.interceptors.request.use((config) => {
   // 每次请求都实时读取 token：同源多标签页重新登录后，本页能立即用上新 token
   const token = getToken()
-  if (token) config.headers.Authorization = `Bearer ${token}`
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+    // 记录本次请求实际携带的 token：401 回来时据此判断是否已被新登录覆盖（DEMA4）
+    config.__failedToken = token
+  }
   return config
 })
 
@@ -74,7 +108,7 @@ service.interceptors.response.use(
     const res = response.data
     if (res.code === 200) return res.data
     if (res.code === 401) {
-      handleTokenExpired()
+      handleTokenExpired(response.config && response.config.__failedToken)
       return Promise.reject(new Error(res.message || '登录已过期'))
     }
     showToast(res.message || '操作失败')
@@ -83,7 +117,7 @@ service.interceptors.response.use(
   (error) => {
     const status = error?.response?.status
     if (status === 401) {
-      handleTokenExpired()
+      handleTokenExpired(error?.config && error.config.__failedToken)
       return Promise.reject(error)
     }
     if (status === 404) return Promise.reject(error)

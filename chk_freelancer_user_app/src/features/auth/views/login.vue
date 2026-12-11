@@ -85,6 +85,15 @@
           placeholder="请再次输入密码" />
         <van-field v-model="regForm.nickname" label="昵称" maxlength="20" placeholder="选填，不填自动生成" />
       </van-cell-group>
+      <!-- DEMA5：注册弹层内独立协议勾选（与登录页 agree 互不影响），弹层内即可勾选 -->
+      <div class="reg-agree">
+        <van-checkbox v-model="regAgree" icon-size="15px" shape="square">
+          <span class="agree-text">
+            我已阅读并同意<span class="link" @click.stop="openAgreement('user')">《用户协议》</span>与<span
+              class="link" @click.stop="openAgreement('privacy')">《隐私政策》</span>
+          </span>
+        </van-checkbox>
+      </div>
       <div class="reg-actions">
         <van-button type="primary" block round :loading="regLoading" @click="onRegister">注册并登录</van-button>
         <div class="reg-back" @click="registerVisible = false">已有账号，去登录</div>
@@ -101,7 +110,7 @@
     </van-dialog>
 
     <!-- 协议弹窗：登录页内自包含，不新增路由 -->
-    <van-dialog v-model:show="agreementVisible" :title="agreementTitle" confirm-button-text="我知道了">
+    <van-dialog v-model:show="agreementVisible" :title="agreementTitle" confirm-button-text="我知道了" :z-index="2200">
       <div class="agreement-body" v-html="agreementHtml" />
     </van-dialog>
   </div>
@@ -112,8 +121,19 @@ import { ref, reactive, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { showToast } from 'vant'
 import { setToken } from '@/utils/auth'
+import { cancelPendingExpire } from '@/utils/request'
 import { subscribeWechatCode } from '@/shared/native'
 import { login, sendSmsCode, smsLogin, wechatConfig, wechatLogin, wechatBindPhone, register } from '@/features/auth/api'
+
+/**
+ * 落地登录态：写 token 并撤销「登录过期跳登录」的待执行定时器（DEMA4）。
+ * 否则旧会话 401 排下的 600ms 跳转会在注册/登录成功后照样触发，把新登录态踢回登录页 ——
+ * 表现为「注册完进首页还要再登录一次」。
+ */
+function persistToken(token) {
+  setToken(token)
+  cancelPendingExpire()
+}
 
 const router = useRouter()
 const route = useRoute()
@@ -177,6 +197,8 @@ const PASSWORD_RE = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9!@#$%^&*()_+=.-]{8,20}$/
 
 const registerVisible = ref(false)
 const regLoading = ref(false)
+// DEMA5：注册弹层自己的协议勾选状态，与登录页 agree 完全分离
+const regAgree = ref(false)
 const regForm = reactive({ mobile: '', password: '', confirmPassword: '', nickname: '' })
 
 function openRegister() {
@@ -185,6 +207,7 @@ function openRegister() {
   regForm.password = ''
   regForm.confirmPassword = ''
   regForm.nickname = ''
+  regAgree.value = false
   registerVisible.value = true
 }
 
@@ -202,7 +225,7 @@ async function onRegister() {
     showToast('两次输入的密码不一致')
     return
   }
-  if (!agree.value) {
+  if (!regAgree.value) {
     showToast('请先阅读并同意《用户协议》与《隐私政策》')
     return
   }
@@ -215,7 +238,7 @@ async function onRegister() {
       nickname: regForm.nickname
     })
     // 注册即登录：后端已签发 token，直接进大厅
-    setToken(vo.token)
+    persistToken(vo.token)
     registerVisible.value = false
     showToast('注册成功，已自动登录')
     router.replace('/hall')
@@ -283,7 +306,7 @@ async function onSubmit() {
       }
       vo = await smsLogin({ mobile: form.mobile, code: form.code })
     }
-    setToken(vo.token)
+    persistToken(vo.token)
     showToast(`欢迎回来${vo.name ? '，' + vo.name : ''}`)
     router.replace(route.query.redirect || '/hall')
   } catch (err) {
@@ -341,7 +364,7 @@ async function onBindPhone() {
 }
 
 function finishLogin(vo) {
-  setToken(vo.token)
+  persistToken(vo.token)
   showToast(`欢迎回来${vo.name ? '，' + vo.name : ''}`)
   router.replace(route.query.redirect || '/hall')
 }
@@ -431,6 +454,22 @@ function finishLogin(vo) {
 
   .reg-actions {
     padding: 16px 16px 0;
+  }
+
+  /* DEMA5：弹层内协议勾选 */
+  .reg-agree {
+    padding: 14px 20px 0;
+    --van-checkbox-size: 15px;
+
+    .agree-text {
+      font-size: 11.5px;
+      color: #969799;
+      line-height: 1.6;
+    }
+
+    .link {
+      color: #5b4be8;
+    }
   }
 
   .reg-back {

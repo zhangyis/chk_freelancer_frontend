@@ -136,11 +136,15 @@ function pickAvatar() {
   fileInput.value && fileInput.value.click()
 }
 
-/** 头像选择后立即上传，成功即时回显并通知我的页刷新 */
+/** 头像选择后立即上传，成功即时回显并通知我的页刷新（DEMA5：只校验图片类型/大小，不再要求先填昵称） */
 function onPickFile(e) {
   const file = e.target.files && e.target.files[0]
   e.target.value = ''
   if (!file) return
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+    showToast('仅支持 jpg / png / webp 图片')
+    return
+  }
   if (file.size > 2 * 1024 * 1024) {
     showToast('头像不能超过 2MB')
     return
