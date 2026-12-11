@@ -11,7 +11,7 @@
 
       <el-form :model="form" size="large" @keyup.enter="onSubmit">
         <el-form-item>
-          <el-input v-model="form.username" placeholder="手机号" :prefix-icon="User" maxlength="11" />
+          <el-input v-model="form.username" placeholder="账号" :prefix-icon="User" maxlength="20" />
         </el-form-item>
         <el-form-item>
           <el-input v-model="form.password" type="password" placeholder="密码" :prefix-icon="Lock" show-password />
