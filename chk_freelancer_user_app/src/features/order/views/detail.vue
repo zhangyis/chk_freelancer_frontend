@@ -98,8 +98,12 @@
         </div>
       </div>
 
-      <div v-if="units.length" class="card">
+      <div v-if="units.length || isEpisode" class="card">
         <div class="sec-title">交付单元</div>
+        <!-- DEMA7：按集订单单元异常缺失时给出明确提示，不留空白卡片 -->
+        <div v-if="!units.length" class="ep-empty">
+          交付单元正在生成，请稍后下拉刷新；若长时间为空请联系平台。
+        </div>
         <van-collapse v-model="openUnits">
           <van-collapse-item v-for="u in units" :key="u.id" :name="u.id">
             <template #title>
@@ -183,6 +187,10 @@
                   >
                     提交第 {{ u.episodeNo || u.seq }} 集交付
                   </van-button>
+                </div>
+                <!-- DEMA7：不可交付时也给出原因，避免卡片看起来「什么都没有」 -->
+                <div v-else-if="!u.videoUrl" class="ep-tip">
+                  当前不可交付：订单状态「{{ d.statusDesc || d.status }}」，本集状态「{{ u.statusDesc || u.status }}」。
                 </div>
               </div>
 
@@ -413,8 +421,18 @@ function onReviewed(panel) {
 const units = computed(() => d.value?.units || [])
 const timeline = computed(() => d.value?.timeline || [])
 
-/** DEMA2：按集成片 → 交付页切成「整集上传 + 备注」，不出现镜头清单与整包 ZIP */
-const isEpisode = computed(() => d.value?.outsourceMode === 'EPISODE')
+/**
+ * DEMA2：按集成片 → 交付页切成「整集上传 + 备注」，不出现镜头清单与整包 ZIP
+ * DEMA7（生产 P0）：老订单快照可能没写 outsourceMode，此时按订单验收粒度 / 单元类型兜底，
+ * 否则按集订单会渲染成「按素材」，交付单元卡片是空的、也没有整集上传入口
+ */
+const isEpisode = computed(() => {
+  const dv = d.value
+  if (!dv) return false
+  if (dv.outsourceMode) return dv.outsourceMode === 'EPISODE'
+  if (dv.acceptGranularity === 'EPISODE') return true
+  return (dv.units || []).some((u) => u.unitType === 'EPISODE')
+})
 
 function isVideoUrl(url) {
   return /\.(mp4|mov)(\?|$)/i.test(url || '')
@@ -952,6 +970,22 @@ onMounted(load)
   }
 
 /* ---------- DEMA2：按集成片 · 整集交付 ---------- */
+
+/* DEMA7：按集订单单元缺失 / 不可交付时的兜底文案，避免卡片空白 */
+.ep-empty,
+.ep-tip {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #8d94a6;
+  background: #fafbfd;
+  border: 1px dashed #e6e8f0;
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+
+.ep-tip {
+  margin-top: 10px;
+}
 
 .ep-panel {
   margin-top: 12px;

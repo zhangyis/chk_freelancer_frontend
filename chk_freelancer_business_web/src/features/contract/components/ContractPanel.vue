@@ -116,7 +116,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   downloadAcceptance,
@@ -128,7 +128,9 @@ import {
 import { money, datetime } from '@/utils/format'
 
 const props = defineProps({
-  orderId: { type: [Number, String], required: true }
+  // DEMA7：父组件订单详情是异步加载的，detail.id 在首帧还是 undefined，
+  // 这里不能声明 required 后直接 onMounted 请求，否则会打 /api/business/contract/order/undefined。
+  orderId: { type: [Number, String], default: null }
 })
 
 const contract = ref({})
@@ -150,11 +152,23 @@ function percent(value) {
   return (Number(value) * 100).toFixed(2) + '%'
 }
 
+/** orderId 是否可用：detail 异步加载完成前是 undefined / null / '' / 'undefined'，一律不发请求 */
+function validOrderId(id) {
+  return id !== null && id !== undefined && id !== '' && id !== 'null' && id !== 'undefined'
+}
+
 async function load() {
+  const orderId = props.orderId
+  if (!validOrderId(orderId)) {
+    // 父组件还没拿到订单详情：保持空白，等 watch 拿到有效 id 再加载
+    contract.value = {}
+    loadError.value = ''
+    return
+  }
   loading.value = true
   loadError.value = ''
   try {
-    contract.value = await getOrderContract(props.orderId)
+    contract.value = await getOrderContract(orderId)
   } catch (e) {
     loadError.value = e?.message || '合同信息加载失败，请稍后刷新'
   } finally {
@@ -228,7 +242,8 @@ async function exportZip() {
   }
 }
 
-onMounted(load)
+// DEMA7：detail.id 异步到位后再加载；id 变化（切换订单）时重载，避免拿到上一条订单的合同
+watch(() => props.orderId, load, { immediate: true })
 </script>
 
 <style scoped lang="scss">

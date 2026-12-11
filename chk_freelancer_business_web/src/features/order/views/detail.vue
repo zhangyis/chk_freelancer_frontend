@@ -255,7 +255,8 @@
     </el-row>
 
     <!-- OPT10：电子服务协议 + 验收单（查看/签署/下载/证据包） -->
-    <contract-panel :order-id="detail.id" />
+    <!-- DEMA7：detail 异步加载，订单 id 到位前不挂载面板，避免请求 /contract/order/undefined -->
+    <contract-panel v-if="detail.id" :order-id="detail.id" />
   </div>
 </template>
 
