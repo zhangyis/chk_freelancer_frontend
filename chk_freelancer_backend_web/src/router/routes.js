@@ -29,7 +29,7 @@ export const menuRoutes = [
   {
     meta: { title: '审核中心', icon: 'Stamp' },
     children: [
-      { path: '/audit/subject', meta: { title: '主体认证', icon: 'OfficeBuilding' }, component: () => import('@/features/enterprise/views/list.vue') },
+      { path: '/audit/subject', meta: { title: '企业入驻', icon: 'OfficeBuilding' }, component: () => import('@/features/enterprise/views/list.vue') },
       { path: '/audit/work', meta: { title: '作品审核', icon: 'Picture' }, component: () => import('@/features/work/views/list.vue') },
       { path: '/audit/package', meta: { title: '整包审核', icon: 'GoodsFilled' }, component: () => import('@/features/package/views/list.vue') },
       { path: '/audit/demand', meta: { title: '需求审核', icon: 'Document' }, component: () => import('@/features/demand/views/list.vue') },
@@ -86,7 +86,7 @@ export const extraRoutes = [
   },
   {
     path: '/audit/subject/detail/:id',
-    meta: { title: '主体审核详情' },
+    meta: { title: '企业详情' },
     component: () => import('@/features/enterprise/views/detail.vue')
   },
   {
