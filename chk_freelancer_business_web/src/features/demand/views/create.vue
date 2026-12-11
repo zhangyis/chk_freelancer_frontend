@@ -52,6 +52,32 @@
     >
       <!-- ==================== ① 基础信息 ==================== -->
       <div v-show="step === 0" class="step-body">
+        <!-- 外包模式（DEMA1）：先选模式，后面第 2/3 步的字段按模式切换 -->
+        <div class="mode-block">
+          <div class="mode-title">
+            <span class="mt-main">外包模式</span>
+            <span class="mt-sub">先定「按什么外包」，后面的量、预算与验收粒度都按模式变</span>
+          </div>
+          <div class="mode-cards">
+            <div
+              v-for="m in MODE_CARDS"
+              :key="m.code"
+              class="mode-card"
+              :class="{ active: form.outsourceMode === m.code }"
+              @click="onModeChange(m.code)"
+            >
+              <div class="mc-head">
+                <b>{{ m.title }}</b>
+                <el-tag v-if="form.outsourceMode === m.code" size="small" effect="dark" type="primary">已选</el-tag>
+              </div>
+              <div class="mc-desc">{{ m.desc }}</div>
+              <div class="mc-tags">
+                <span v-for="t in m.tags" :key="t">{{ t }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <el-row :gutter="16">
           <el-col :xs="24" :sm="12">
             <el-form-item prop="title">
@@ -161,19 +187,27 @@
       <div v-show="step === 1" class="step-body">
         <el-row :gutter="16">
           <el-col :xs="24" :sm="8">
-            <el-form-item>
+            <el-form-item prop="episodeCount">
               <template #label>
-                <FieldLabel text="集数" tip="总集数决定排产周期；改集数不会自动改镜头配比" />
+                <FieldLabel
+                  :text="isEpisodeMode ? '集数' : '集数（可选）'"
+                  :tip="isEpisodeMode
+                    ? '按集成片必填：集数决定交付单元数量，一集一结算'
+                    : '按素材可选填：仅用于排产参考，不影响结算单元'"
+                />
               </template>
-              <el-input-number v-model="form.episodeCount" :min="1" :max="200" style="width: 100%" />
+              <el-input-number v-model="form.episodeCount" :min="1" :max="200" style="width: 100%" @change="recalc" />
             </el-form-item>
           </el-col>
           <el-col :xs="24" :sm="8">
-            <el-form-item>
+            <el-form-item prop="episodeDuration">
               <template #label>
-                <FieldLabel text="单集时长(秒)" tip="按投放平台要求填；时长 × 集数 = 成片总时长" />
+                <FieldLabel
+                  :text="isEpisodeMode ? '单集时长(秒)' : '单集时长(秒，可选)'"
+                  :tip="isEpisodeMode ? '必填：时长 × 集数 = 成片总时长，是接单方排产的依据' : '按素材模式下仅作参考，可不填'"
+                />
               </template>
-              <el-input-number v-model="form.episodeDuration" :min="15" :max="600" :step="15" style="width: 100%" />
+              <el-input-number v-model="form.episodeDuration" :min="15" :max="600" :step="15" style="width: 100%" @change="recalc" />
             </el-form-item>
           </el-col>
           <el-col :xs="24" :sm="8">
@@ -186,67 +220,113 @@
           </el-col>
         </el-row>
 
-        <el-divider content-position="left">
-          <FieldLabel
-            text="A/B/C 镜头配比"
-            tip="按镜头难度分三档：A 关键情绪/特写、B 常规叙事、C 过场空镜。配比直接决定参考预算，改完即时重算"
-          />
-        </el-divider>
+        <!-- 按集成片：不填镜头配比，验收粒度固定按集 -->
+        <template v-if="isEpisodeMode">
+          <el-alert type="info" :closable="false" show-icon class="mt4">
+            <template #title>
+              按集成片：验收粒度固定「按集」（每集一个交付单元）
+              <span v-if="totalSeconds">，成片总时长约 {{ totalMinutes }} 分钟</span>
+              ；不需要填镜头配比，报价按每集填预算区间。
+            </template>
+          </el-alert>
 
-        <el-row :gutter="12">
-          <el-col v-for="lv in SHOT_LEVELS" :key="lv.key" :xs="24" :sm="8">
-            <div class="level-box">
-              <div class="lv-head">
-                <b>{{ lv.label }}</b>
-                <span>{{ lv.desc }}</span>
-              </div>
-              <el-input-number
-                v-model="form[lv.key]"
-                :min="0"
-                :max="9999"
-                controls-position="right"
-                style="width: 100%"
-                @change="onShotChange"
-              />
-              <div class="lv-price">
-                <template v-if="hasPrices">
-                  参考 {{ money(est[lv.priceKey]) }} / 镜 · 小计 {{ money(lvSubtotal(lv.priceKey, lv.key)) }}
+          <el-form-item class="mt12">
+            <template #label>
+              <FieldLabel text="验收粒度" tip="按集成片模式固定按集验收，该值由模式决定，不可改" />
+            </template>
+            <el-tag type="primary" effect="plain">按集</el-tag>
+            <span class="hint inline ml8">一集全部通过即结算该集，共 {{ form.episodeCount || 0 }} 个交付单元</span>
+          </el-form-item>
+        </template>
+
+        <!-- 按素材：素材单位 + 素材总数，再按需填 A/B/C 分级 -->
+        <template v-else>
+          <el-row :gutter="16">
+            <el-col :xs="24" :sm="12">
+              <el-form-item prop="materialUnit">
+                <template #label>
+                  <FieldLabel text="素材单位" tip="按什么计量报价：镜头 / 张 / 条。接单方按这个单位报单价" />
                 </template>
-                <template v-else>参考单价由平台配置，试算后显示小计</template>
-              </div>
-            </div>
-          </el-col>
-        </el-row>
+                <el-radio-group v-model="form.materialUnit" @change="recalc">
+                  <el-radio-button v-for="u in options.materialUnits" :key="u.code" :value="u.code">
+                    {{ u.name }}
+                  </el-radio-button>
+                </el-radio-group>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="12">
+              <el-form-item prop="materialTotal">
+                <template #label>
+                  <FieldLabel text="素材总数" tip="本次外包的素材总量；填了 A/B/C 配比会自动合计，也可直接改总数" />
+                </template>
+                <el-input-number v-model="form.materialTotal" :min="0" :max="99999" style="width: 100%" @change="onMaterialTotalChange" />
+                <div class="hint">{{ materialUnitName }}合计 {{ shotTotal }}，A/B/C 配比合计 {{ shotRatioTotal }}</div>
+              </el-form-item>
+            </el-col>
+          </el-row>
 
-        <el-form-item prop="shotA" class="mt12">
-          <template #label>
-            <FieldLabel text="镜头合计" tip="A+B+C 必须大于 0；总镜数是试算与验收单元的唯一基数" />
-          </template>
-          <div class="shot-sum">
-            共 <b>{{ shotTotal }}</b> 镜
-            <span v-if="hasPrices" class="muted">
-              （A {{ form.shotA }} / B {{ form.shotB }} / C {{ form.shotC }}，参考价小计 {{ money(est.refAmount) }}）
-            </span>
-          </div>
-        </el-form-item>
-
-        <el-form-item prop="acceptGranularity">
-          <template #label>
+          <el-divider content-position="left">
             <FieldLabel
-              text="验收粒度"
-              tip="多久结算一次。区间=每 N 镜一结（可多段并行）；按集=每集一结；全部=整片一结（接单方压力最大）"
+              text="A/B/C 镜头配比（可选）"
+              tip="按镜头难度分三档：A 关键情绪/特写、B 常规叙事、C 过场空镜。填了才能算参考预算，不填按素材总数报价"
             />
-          </template>
-          <el-radio-group v-model="form.acceptGranularity">
-            <el-radio v-for="g in granularityOptions" :key="g.code" :value="g.code" :label="g.code">
-              {{ g.name }}
-            </el-radio>
-          </el-radio-group>
-          <div class="hint">{{ granularityHint }}</div>
-        </el-form-item>
+          </el-divider>
+
+          <el-row :gutter="12">
+            <el-col v-for="lv in SHOT_LEVELS" :key="lv.key" :xs="24" :sm="8">
+              <div class="level-box">
+                <div class="lv-head">
+                  <b>{{ lv.label }}</b>
+                  <span>{{ lv.desc }}</span>
+                </div>
+                <el-input-number
+                  v-model="form[lv.key]"
+                  :min="0"
+                  :max="9999"
+                  controls-position="right"
+                  style="width: 100%"
+                  @change="onShotChange"
+                />
+                <div class="lv-price">
+                  <template v-if="hasPrices">
+                    参考 {{ money(est[lv.priceKey]) }} / 镜 · 小计 {{ money(lvSubtotal(lv.priceKey, lv.key)) }}
+                  </template>
+                  <template v-else>参考单价由平台配置，试算后显示小计</template>
+                </div>
+              </div>
+            </el-col>
+          </el-row>
+
+          <el-form-item prop="shotA" class="mt12">
+            <template #label>
+              <FieldLabel text="素材合计" tip="素材总数与 A+B+C 至少填一个；总素材数是试算与验收单元的唯一基数" />
+            </template>
+            <div class="shot-sum">
+              共 <b>{{ shotTotal }}</b> {{ materialUnitName }}
+              <span v-if="hasPrices && shotRatioTotal > 0" class="muted">
+                （A {{ form.shotA }} / B {{ form.shotB }} / C {{ form.shotC }}，参考价小计 {{ money(est.refAmount) }}）
+              </span>
+            </div>
+          </el-form-item>
+
+          <el-form-item prop="acceptGranularity">
+            <template #label>
+              <FieldLabel
+                text="验收粒度"
+                tip="多久结算一次。区间=每 N 镜一结（可多段并行）；全部=整批一结（接单方压力最大）"
+              />
+            </template>
+            <el-radio-group v-model="form.acceptGranularity">
+              <el-radio v-for="g in granularityOptions" :key="g.code" :value="g.code" :label="g.code">
+                {{ g.name }}
+              </el-radio>
+            </el-radio-group>
+            <div class="hint">{{ granularityHint }}</div>
+          </el-form-item>
+        </template>
 
         <el-row :gutter="16">
-          <el-col v-if="form.acceptGranularity === 'RANGE'" :xs="24" :sm="8">
+          <el-col v-if="isMaterialMode && form.acceptGranularity === 'RANGE'" :xs="24" :sm="8">
             <el-form-item>
               <template #label>
                 <FieldLabel text="区间大小(镜)" tip="每多少镜为一个验收单元，20-60 镜最常见" />
@@ -328,17 +408,48 @@
         <div class="est-card">
           <div class="est-head">
             <span class="est-title">实时试算</span>
-            <span class="est-sub">改第 2 步的镜头配比会即时重算，口径取自平台配置</span>
+            <span class="est-sub">
+              {{ isEpisodeMode ? '按集外包：只算交付单元与总时长，报价请填预算区间' : '改第 2 步的素材数量会即时重算，口径取自平台配置' }}
+            </span>
           </div>
 
-          <div v-if="shotTotal > 0" class="est-body">
+          <div v-if="isEpisodeMode" class="est-body">
+            <div class="est-formula">
+              按集成片：{{ form.episodeCount || 0 }} 集 × {{ form.episodeDuration || 0 }} 秒
+              ≈ <b>{{ totalMinutes }}</b> 分钟成片 · 共 {{ form.episodeCount || 0 }} 个交付单元
+            </div>
+            <el-row :gutter="12" class="est-grid">
+              <el-col :xs="24" :sm="8">
+                <div class="est-item">
+                  <div class="k">参考价</div>
+                  <div class="v">按集报价</div>
+                  <div class="s">平台暂不提供按集指导价，请直接填预算区间</div>
+                </div>
+              </el-col>
+              <el-col :xs="24" :sm="8">
+                <div class="est-item">
+                  <div class="k">交付单元</div>
+                  <div class="v">{{ form.episodeCount || 0 }} 个</div>
+                  <div class="s">一集一结算，验收粒度固定「按集」</div>
+                </div>
+              </el-col>
+              <el-col :xs="24" :sm="8">
+                <div class="est-item">
+                  <div class="k">成片总时长</div>
+                  <div class="v">{{ totalMinutes }} 分钟</div>
+                  <div class="s">集数 × 单集时长，用于接单方排产</div>
+                </div>
+              </el-col>
+            </el-row>
+          </div>
+          <div v-else-if="shotTotal > 0" class="est-body">
             <div v-if="hasPrices" class="est-formula">
               参考价 = A {{ form.shotA }}×{{ money(est.priceA) }} + B {{ form.shotB }}×{{ money(est.priceB) }}
               + C {{ form.shotC }}×{{ money(est.priceC) }} =
               <b>{{ money(est.refAmount) }}</b>
             </div>
             <div v-else class="est-formula">
-              共 {{ shotTotal }} 镜，参考价 <b>{{ money(est.refAmount) }}</b>
+              共 {{ shotTotal }} {{ materialUnitName }}，参考价 <b>{{ money(est.refAmount) }}</b>
             </div>
 
             <el-row :gutter="12" class="est-grid">
@@ -365,7 +476,11 @@
               </el-col>
             </el-row>
           </div>
-          <el-empty v-else description="第 2 步填完镜头配比后，这里会显示参考预算与建议交期" :image-size="56" />
+          <el-empty
+            v-else
+            :description="isEpisodeMode ? '填完集数与单集时长后，这里会显示成片总时长与交付单元' : '第 2 步填完素材数量后，这里会显示参考预算与建议交期'"
+            :image-size="56"
+          />
         </div>
 
         <el-divider content-position="left">预算区间</el-divider>
@@ -390,7 +505,7 @@
         </el-row>
 
         <div class="budget-tools">
-          <el-button size="small" :disabled="!est.budgetMin" @click="applySuggestBudget">采用建议区间</el-button>
+          <el-button v-if="!isEpisodeMode" size="small" :disabled="!est.budgetMin" @click="applySuggestBudget">采用建议区间</el-button>
           <el-tag v-if="budgetVsSuggest" :type="budgetVsSuggest.type" size="small" effect="light">
             {{ budgetVsSuggest.text }}
           </el-tag>
@@ -562,7 +677,15 @@ const step = ref(0)
 const stepError = ref(-1)
 const saving = ref(false)
 const narrow = ref(window.innerWidth < 768)
-const options = ref({ deliverTypes: [], themes: [], styles: [], platforms: [], acceptGranularities: [] })
+const options = ref({
+  deliverTypes: [],
+  themes: [],
+  styles: [],
+  platforms: [],
+  acceptGranularities: [],
+  outsourceModes: [],
+  materialUnits: []
+})
 const est = ref({})
 const draftRestoredAt = ref('')
 let timer = null
@@ -570,13 +693,19 @@ let draftTimer = null
 
 const STEP_TITLES = ['基础信息', '创作要求', '预算与交期', '确认预览']
 
-/** 每步要跑的字段校验（用于「下一步」和提交前的错误定位） */
-const STEP_FIELDS = [
-  ['title', 'deliverType'],
-  ['shotA', 'shotB', 'shotC', 'acceptGranularity', 'reworkLimit'],
-  ['budgetMin', 'budgetMax', 'deliveryDays'],
-  []
-]
+/** 每步要跑的字段校验（用于「下一步」和提交前的错误定位）；第 2 步按外包模式切换 */
+function stepFields(i) {
+  if (i === 0) return ['title', 'deliverType']
+  if (i === 1) {
+    return isEpisodeMode.value
+      ? ['episodeCount', 'episodeDuration']
+      : ['materialUnit', 'materialTotal', 'shotA', 'acceptGranularity']
+  }
+  if (i === 2) return ['budgetMin', 'budgetMax', 'deliveryDays']
+  return []
+}
+
+const STEP_COUNT = 4
 
 const DRAFT_KEY = 'chk_fl_demand_draft_v1'
 
@@ -591,6 +720,8 @@ function blankForm() {
   return {
     id: null,
     title: '',
+    // 外包模式（DEMA1）：EPISODE 按集成片 / MATERIAL 按素材，默认按素材（与历史表单一致）
+    outsourceMode: 'MATERIAL',
     deliverType: 'IMAGE',
     theme: '',
     themeGroup: '男频',
@@ -602,6 +733,9 @@ function blankForm() {
     resolution: '1080P',
     episodeCount: 20,
     episodeDuration: 90,
+    // 按素材模式的计量单位与总数（总数默认等于 A+B+C，改配比会自动同步）
+    materialUnit: 'SHOT',
+    materialTotal: 200,
     shotA: 30,
     shotB: 120,
     shotC: 50,
@@ -662,7 +796,7 @@ async function submitTemplate() {
     await saveDemandTemplate({
       name,
       scope: tplForm.scope,
-      form: { ...form, id: null, draft: null }
+      form: { ...buildPayload(), id: null, draft: null }
     })
     tplDialog.value = false
     ElMessage.success('已存为模板，可在「从模板发单」里选用')
@@ -709,7 +843,44 @@ async function applyTemplate(t) {
 
 /* ==================== 校验规则 ==================== */
 
-const shotTotal = computed(() => num(form.shotA) + num(form.shotB) + num(form.shotC))
+/**
+ * 外包模式的卡片文案（DEMA1）：模式决定第 2/3 步字段、验收粒度与报价口径
+ */
+const MODE_CARDS = [
+  {
+    code: 'EPISODE',
+    title: '按集成片',
+    desc: '整集外包：一集一结算，接单方交完成片',
+    tags: ['填集数 + 单集时长', '按集报价', '验收粒度固定按集']
+  },
+  {
+    code: 'MATERIAL',
+    title: '按素材',
+    desc: '按镜头 / 张 / 条计量外包：按数量报价，分批结算',
+    tags: ['填素材单位 + 总数', '可填 A/B/C 分级', '按区间 / 全部结算']
+  }
+]
+
+const isEpisodeMode = computed(() => form.outsourceMode === 'EPISODE')
+const isMaterialMode = computed(() => !isEpisodeMode.value)
+
+/** A/B/C 配比合计（按素材时与素材总数互校） */
+const shotRatioTotal = computed(() => num(form.shotA) + num(form.shotB) + num(form.shotC))
+
+/** 总素材量：按素材看素材总数，按集成片看镜头合计（通常为 0） */
+const shotTotal = computed(() => (isEpisodeMode.value ? shotRatioTotal.value : num(form.materialTotal)))
+
+/** 成片总时长（秒 / 分钟），按集成片模式展示 */
+const totalSeconds = computed(() => num(form.episodeCount) * num(form.episodeDuration))
+const totalMinutes = computed(() => (totalSeconds.value / 60).toFixed(1))
+
+/** 素材单位的中文名，用于「共 200 镜」这类文案 */
+const materialUnitName = computed(() => {
+  const hit = (options.value.materialUnits || []).find((u) => u.code === form.materialUnit)
+  if (hit) return hit.name
+  return { SHOT: '镜头', IMAGE: '张', VIDEO: '条' }[form.materialUnit] || '镜头'
+})
+
 const hasPrices = computed(() => est.value.priceA !== undefined && est.value.priceA !== null)
 
 function num(v) {
@@ -721,10 +892,53 @@ const rules = {
   title: [{ required: true, message: '请填写剧名 / 项目名', trigger: 'blur' }],
   deliverType: [{ required: true, message: '请选择交付类型', trigger: 'change' }],
   acceptGranularity: [{ required: true, message: '请选择验收粒度', trigger: 'change' }],
+  episodeCount: [
+    {
+      validator: (rule, value, cb) => {
+        if (!isEpisodeMode.value) return cb()
+        if (!num(value)) return cb(new Error('按集成片必须填写集数（至少 1 集）'))
+        cb()
+      },
+      trigger: 'change'
+    }
+  ],
+  episodeDuration: [
+    {
+      validator: (rule, value, cb) => {
+        if (!isEpisodeMode.value) return cb()
+        if (!num(value)) return cb(new Error('按集成片必须填写单集时长'))
+        cb()
+      },
+      trigger: 'change'
+    }
+  ],
+  materialUnit: [
+    {
+      validator: (rule, value, cb) => {
+        if (isEpisodeMode.value) return cb()
+        if (!value) return cb(new Error('请选择素材单位（镜头 / 张 / 条）'))
+        cb()
+      },
+      trigger: 'change'
+    }
+  ],
+  materialTotal: [
+    {
+      validator: (rule, value, cb) => {
+        if (isEpisodeMode.value) return cb()
+        if (num(value) <= 0 && shotRatioTotal.value <= 0) {
+          return cb(new Error('请填写素材总数，或填写 A/B/C 配比且合计大于 0'))
+        }
+        cb()
+      },
+      trigger: 'change'
+    }
+  ],
   shotA: [
     {
       validator: (rule, value, cb) => {
-        if (shotTotal.value <= 0) return cb(new Error('镜头合计至少 1 镜，请填写 A/B/C 配比'))
+        if (isEpisodeMode.value) return cb()
+        if (shotTotal.value <= 0) return cb(new Error('素材数量至少 1，请填写素材总数或 A/B/C 配比'))
         cb()
       },
       trigger: 'change'
@@ -753,26 +967,31 @@ const rules = {
   deliveryDays: [{ required: true, message: '请填写期望交期', trigger: 'change' }]
 }
 
-/** 粒度选项按环节过滤：剧本只能整批、图片只能区间/按集、视频三档 */
+/**
+ * 粒度选项按环节过滤：剧本只能整批；按素材模式下「按集」不再是粒度（按集已升级为外包模式），
+ * 只保留「按区间 / 全部」，避免「模式按素材 + 粒度按集」这种自相矛盾的组合。
+ */
 const granularityOptions = computed(() => {
   const all = options.value.acceptGranularities || []
   const allow = {
     SCRIPT: ['WHOLE'],
-    IMAGE: ['RANGE', 'EPISODE'],
-    SETTING: ['RANGE', 'EPISODE'],
-    STORYBOARD: ['RANGE', 'EPISODE'],
-    VIDEO: ['ALL', 'EPISODE', 'RANGE'],
-    VOICE: ['ALL', 'EPISODE', 'RANGE'],
+    IMAGE: ['RANGE', 'ALL'],
+    SETTING: ['RANGE', 'ALL'],
+    STORYBOARD: ['RANGE', 'ALL'],
+    VIDEO: ['RANGE', 'ALL'],
+    VOICE: ['RANGE', 'ALL'],
     PACKAGE: ['ALL']
   }[form.deliverType] || ['RANGE']
-  return all.filter((g) => allow.includes(g.code))
+  const list = all.filter((g) => allow.includes(g.code))
+  return list.length ? list : all.filter((g) => g.code !== 'EPISODE')
 })
 
 const granularityHint = computed(() => {
+  if (isEpisodeMode.value) return '按集成片模式固定按集验收：每集全部通过即结算该集'
   const map = {
     RANGE: '每 N 镜为一个验收单元，该单元全部通过即结算，接单方可多单元并行交付',
     EPISODE: '每集全部镜头通过即结算该集，适合按集排产的项目',
-    ALL: '全部镜头通过后一次性结算，适合整片交付',
+    ALL: '全部素材通过后一次性结算，适合整批交付',
     WHOLE: '剧本是连续叙事，必须整批验收，拆开判不了好坏'
   }
   return map[form.acceptGranularity] || ''
@@ -804,7 +1023,12 @@ function recalc() {
   timer = setTimeout(async () => {
     try {
       est.value = await estimate({
+        outsourceMode: form.outsourceMode,
         deliverType: form.deliverType,
+        episodeCount: num(form.episodeCount),
+        episodeDuration: num(form.episodeDuration),
+        materialUnit: form.materialUnit,
+        materialTotal: num(form.materialTotal),
         shotA: num(form.shotA),
         shotB: num(form.shotB),
         shotC: num(form.shotC),
@@ -818,13 +1042,46 @@ function recalc() {
   }, 240)
 }
 
+/** 改 A/B/C 配比：按素材模式下素材总数跟着配比合计走（用户可再手动改总数覆盖） */
 function onShotChange() {
+  stepError.value = -1
+  if (isMaterialMode.value) form.materialTotal = shotRatioTotal.value
+  recalc()
+}
+
+/** 手动改素材总数：以总数与配比合计的大值为准，避免「总数 0 配比 200」这种矛盾数据 */
+function onMaterialTotalChange() {
   stepError.value = -1
   recalc()
 }
 
+/**
+ * 切换外包模式：字段与粒度随之切换
+ * - 按集成片：粒度固定按集，镜头配比不再参与校验
+ * - 按素材：粒度回到区间/全部，素材总数按配比合计补齐
+ */
+function onModeChange(code) {
+  if (form.outsourceMode === code) return
+  form.outsourceMode = code
+  stepError.value = -1
+  if (code === 'EPISODE') {
+    form.acceptGranularity = form.deliverType === 'SCRIPT' ? 'WHOLE' : 'EPISODE'
+  } else {
+    const allow = granularityOptions.value.map((g) => g.code)
+    if (!allow.includes(form.acceptGranularity)) form.acceptGranularity = allow[0] || 'RANGE'
+    if (!num(form.materialTotal)) form.materialTotal = shotRatioTotal.value
+  }
+  formRef.value?.clearValidate(['shotA', 'acceptGranularity', 'materialUnit', 'materialTotal', 'episodeCount', 'episodeDuration'])
+  recalc()
+}
+
 function onTypeChange() {
-  // 环节切换后，原粒度可能不再适用，自动落到首个合法项
+  // 环节切换后，原粒度可能不再适用，自动落到首个合法项（按集成片模式固定按集）
+  if (isEpisodeMode.value) {
+    form.acceptGranularity = form.deliverType === 'SCRIPT' ? 'WHOLE' : 'EPISODE'
+    recalc()
+    return
+  }
   const allow = granularityOptions.value.map((g) => g.code)
   if (!allow.includes(form.acceptGranularity)) {
     form.acceptGranularity = allow[0] || 'RANGE'
@@ -859,20 +1116,29 @@ function fillDemoBaseline() {
 /** 步骤级业务规则（表单规则之外）：返回错误文案即阻断 */
 function stepGuard(i) {
   if (i === 1) {
+    if (isEpisodeMode.value) {
+      if (!num(form.episodeCount)) return '按集成片必须填写集数（至少 1 集）'
+      if (!num(form.episodeDuration)) return '按集成片必须填写单集时长'
+    } else if (num(form.materialTotal) <= 0 && shotRatioTotal.value <= 0) {
+      return '按素材必须填写素材总数，或填写 A/B/C 配比且合计大于 0'
+    }
     const ok = form.baselines.some((b) => b.fileUrl && ['CHARACTER', 'STYLE'].includes(b.fileType))
     if (!ok) return '请至少添加 1 条「角色设定」或「画风参考」并填写文件地址'
     if (form.referenceDrama && (form.ipAuthorized !== 1 || !form.ipLicenseUrl)) {
       return '填写了参考剧集，属于改编类需求，必须提供 IP 授权证明'
     }
   }
-  if (i === 2 && num(form.budgetMin) > num(form.budgetMax)) {
-    return '预算下限不能大于预算上限'
+  if (i === 2) {
+    if (num(form.budgetMin) > num(form.budgetMax)) return '预算下限不能大于预算上限'
+    if (isEpisodeMode.value && (!num(form.budgetMin) || !num(form.budgetMax))) {
+      return '按集成片必须填写预算区间（按集报价）'
+    }
   }
   return ''
 }
 
 async function next() {
-  const fields = STEP_FIELDS[step.value]
+  const fields = stepFields(step.value)
   if (fields.length) {
     try {
       await formRef.value.validateField(fields)
@@ -896,18 +1162,40 @@ async function next() {
 
 /** 提交前：逐步骤校验并定位到第一个出错步骤 */
 async function validateAll() {
-  for (let i = 0; i < STEP_FIELDS.length; i++) {
-    if (!STEP_FIELDS[i].length) continue
+  for (let i = 0; i < STEP_COUNT; i++) {
+    const fields = stepFields(i)
+    if (!fields.length) continue
     try {
-      await formRef.value.validateField(STEP_FIELDS[i])
+      await formRef.value.validateField(fields)
     } catch (e) {
       return i
     }
   }
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < STEP_COUNT; i++) {
     if (stepGuard(i)) return i
   }
   return -1
+}
+
+/**
+ * 提交体：按模式裁剪字段，避免把另一种模式的残留值带到后端
+ * - 按集成片：镜头配比与素材字段清空（后端也会清），验收粒度固定
+ * - 按素材：素材总数以「总数 / 配比合计」的较大值为准
+ */
+function buildPayload() {
+  const base = { ...form }
+  if (isEpisodeMode.value) {
+    base.shotA = 0
+    base.shotB = 0
+    base.shotC = 0
+    base.materialUnit = null
+    base.materialTotal = null
+    base.acceptGranularity = form.deliverType === 'SCRIPT' ? 'WHOLE' : 'EPISODE'
+  } else {
+    base.materialTotal = Math.max(num(form.materialTotal), shotRatioTotal.value)
+    if (!base.materialUnit) base.materialUnit = 'SHOT'
+  }
+  return base
 }
 
 async function submit(draft) {
@@ -938,7 +1226,7 @@ async function submit(draft) {
 
   saving.value = true
   try {
-    const payload = { ...form, draft, baselines: form.baselines.filter((b) => b.fileUrl) }
+    const payload = { ...buildPayload(), draft, baselines: form.baselines.filter((b) => b.fileUrl) }
     const id = await saveDemand(payload)
     if (!draft) clearLocalDraft()
     ElMessage.success(editing.value ? '修改已保存' : draft ? '已存草稿' : '需求已发布，正在接收接单申请')
@@ -953,10 +1241,13 @@ async function submit(draft) {
 const confirmText = computed(() =>
   [
     `标题：${form.title || '-'}`,
+    `外包模式：${modeName.value}`,
     `环节：${deliverTypeName.value}`,
-    `镜头：A ${form.shotA} / B ${form.shotB} / C ${form.shotC}（共 ${shotTotal.value} 镜）`,
+    isEpisodeMode.value
+      ? `集数：${form.episodeCount} 集 × ${form.episodeDuration} 秒（共 ${form.episodeCount} 个交付单元，按集验收）`
+      : `素材：${shotTotal.value} ${materialUnitName.value}（验收粒度：${granularityName.value}）`,
     `预算：${money(form.budgetMin)} ~ ${money(form.budgetMax)}`,
-    `交期：${form.deliveryDays} 天，验收粒度：${granularityName.value}`,
+    `交期：${form.deliveryDays} 天`,
     '',
     '发布后需求进入「招募中」，接单方即可投递；配比与预算不能直接修改。'
   ].join('\n')
@@ -964,6 +1255,10 @@ const confirmText = computed(() =>
 
 const deliverTypeName = computed(() => nameOf(options.value.deliverTypes, form.deliverType))
 const granularityName = computed(() => nameOf(options.value.acceptGranularities, form.acceptGranularity))
+const modeName = computed(() => {
+  const hit = (options.value.outsourceModes || []).find((m) => m.code === form.outsourceMode)
+  return hit ? hit.name : form.outsourceMode === 'EPISODE' ? '按集成片' : '按素材'
+})
 
 function nameOf(list, code) {
   const hit = (list || []).find((o) => o.code === code)
@@ -976,6 +1271,7 @@ const previewGroups = computed(() => [
   {
     title: '基础信息',
     items: [
+      { label: '外包模式', value: modeName.value },
       { label: '剧名/项目名', value: form.title },
       { label: '交付类型', value: deliverTypeName.value },
       { label: '题材', value: [form.themeGroup, form.theme].filter(Boolean).join(' · ') },
@@ -988,22 +1284,36 @@ const previewGroups = computed(() => [
   },
   {
     title: '创作要求',
-    items: [
-      { label: '集数 / 时长', value: `${form.episodeCount} 集 × ${form.episodeDuration} 秒` },
-      { label: '角色数', value: `${form.characterCount} 个` },
-      { label: '镜头配比', value: `A ${form.shotA} / B ${form.shotB} / C ${form.shotC}（共 ${shotTotal.value} 镜）` },
-      { label: '验收粒度', value: granularityName.value + (form.acceptGranularity === 'RANGE' ? `（每 ${form.rangeSize} 镜）` : '') },
-      { label: '免费返工', value: `${form.reworkLimit} 次` },
-      { label: '一致性基准', value: form.baselines.filter((b) => b.fileUrl).map((b) => b.name || b.fileType).join('、') },
-      { label: '色调要求', value: form.toneRequirement },
-      { label: '禁用元素', value: form.forbiddenElements },
-      { label: 'IP 授权', value: form.ipAuthorized === 1 ? `已有授权（${form.ipLicenseUrl || '未填地址'}）` : '原创' }
-    ]
+    items: isEpisodeMode.value
+      ? [
+        { label: '集数 / 时长', value: `${form.episodeCount} 集 × ${form.episodeDuration} 秒（约 ${totalMinutes.value} 分钟）` },
+        { label: '角色数', value: `${form.characterCount} 个` },
+        { label: '交付单元', value: `${form.episodeCount} 个（一集一结算）` },
+        { label: '验收粒度', value: '按集（按集成片固定）' },
+        { label: '免费返工', value: `${form.reworkLimit} 次` },
+        { label: '一致性基准', value: form.baselines.filter((b) => b.fileUrl).map((b) => b.name || b.fileType).join('、') },
+        { label: '色调要求', value: form.toneRequirement },
+        { label: '禁用元素', value: form.forbiddenElements },
+        { label: 'IP 授权', value: form.ipAuthorized === 1 ? `已有授权（${form.ipLicenseUrl || '未填地址'}）` : '原创' }
+      ]
+      : [
+        { label: '素材单位', value: materialUnitName.value },
+        { label: '素材总数', value: `${shotTotal.value} ${materialUnitName.value}` },
+        { label: 'A/B/C 配比', value: shotRatioTotal.value > 0 ? `A ${form.shotA} / B ${form.shotB} / C ${form.shotC}` : '未填（按素材总数报价）' },
+        { label: '集数 / 时长', value: form.episodeCount ? `${form.episodeCount} 集 × ${form.episodeDuration || '-'} 秒（参考）` : '未填' },
+        { label: '角色数', value: `${form.characterCount} 个` },
+        { label: '验收粒度', value: granularityName.value + (form.acceptGranularity === 'RANGE' ? `（每 ${form.rangeSize} 镜）` : '') },
+        { label: '免费返工', value: `${form.reworkLimit} 次` },
+        { label: '一致性基准', value: form.baselines.filter((b) => b.fileUrl).map((b) => b.name || b.fileType).join('、') },
+        { label: '色调要求', value: form.toneRequirement },
+        { label: '禁用元素', value: form.forbiddenElements },
+        { label: 'IP 授权', value: form.ipAuthorized === 1 ? `已有授权（${form.ipLicenseUrl || '未填地址'}）` : '原创' }
+      ]
   },
   {
     title: '预算与交期',
     items: [
-      { label: '参考价', value: est.value.refAmount ? money(est.value.refAmount) : '' },
+      { label: '参考价', value: est.value.refAmount ? money(est.value.refAmount) : isEpisodeMode.value ? '按集报价（平台暂无指导价）' : '' },
       { label: '建议区间', value: est.value.budgetMin ? `${money(est.value.budgetMin)} ~ ${money(est.value.budgetMax)}` : '' },
       { label: '预算区间', value: `${money(form.budgetMin)} ~ ${money(form.budgetMax)}` },
       { label: '期望交期', value: `${form.deliveryDays} 天` },
@@ -1075,8 +1385,9 @@ watch(
 /* ==================== 编辑态 ==================== */
 
 const EDIT_FIELDS = [
-  'title', 'deliverType', 'theme', 'themeGroup', 'targetPlatform', 'background', 'referenceDrama',
-  'style', 'aspectRatio', 'resolution', 'episodeCount', 'episodeDuration', 'shotA', 'shotB', 'shotC',
+  'title', 'deliverType', 'outsourceMode', 'theme', 'themeGroup', 'targetPlatform', 'background', 'referenceDrama',
+  'style', 'aspectRatio', 'resolution', 'episodeCount', 'episodeDuration', 'materialUnit', 'materialTotal',
+  'shotA', 'shotB', 'shotC',
   'characterCount', 'budgetMin', 'budgetMax', 'toneRequirement', 'forbiddenElements',
   'acceptGranularity', 'rangeSize', 'reworkLimit', 'deliveryDays', 'deliverList', 'fileFormat',
   'authorizationScope', 'signatureRequired', 'confidential', 'ipAuthorized', 'ipLicenseUrl', 'filingStatus'
@@ -1088,6 +1399,10 @@ async function loadForEdit() {
     if (data[k] !== undefined && data[k] !== null) form[k] = data[k]
   })
   form.id = data.id
+  // 历史需求没有 outsource_mode / material_total：按「按素材」兜底，总数取镜头合计
+  if (!form.outsourceMode) form.outsourceMode = 'MATERIAL'
+  if (!form.materialUnit) form.materialUnit = 'SHOT'
+  if (!num(form.materialTotal)) form.materialTotal = shotRatioTotal.value
   form.baselines = (data.baselines || []).map((b, i) => ({
     fileType: b.fileType,
     name: b.name,
@@ -1183,6 +1498,98 @@ onBeforeUnmount(() => {
 
 .step-body {
   padding: 4px 2px 8px;
+}
+
+/* 外包模式选择：两张卡片，选中态用主色描边 + 浅底 */
+.mode-block {
+  margin-bottom: 18px;
+
+  .mode-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 10px;
+
+    .mt-main {
+      font-size: 14px;
+      font-weight: 600;
+      color: #1f2430;
+
+      &::before {
+        content: '*';
+        color: #f56c6c;
+        margin-right: 4px;
+      }
+    }
+
+    .mt-sub {
+      font-size: 11.5px;
+      color: #a0a6b8;
+    }
+  }
+}
+
+.mode-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.mode-card {
+  border: 1px solid #e6e9f2;
+  border-radius: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  background: #fafbfe;
+  transition: all 0.15s;
+
+  &:hover {
+    border-color: #b9cdf8;
+  }
+
+  &.active {
+    border-color: #4b7bec;
+    background: #f3f7ff;
+    box-shadow: 0 0 0 2px rgba(75, 123, 236, 0.08);
+  }
+
+  .mc-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+
+    b {
+      font-size: 13.5px;
+      color: #1f2430;
+    }
+  }
+
+  .mc-desc {
+    font-size: 12px;
+    color: #5b6273;
+    line-height: 1.7;
+  }
+
+  .mc-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+
+    span {
+      font-size: 11px;
+      color: #6b7280;
+      background: #fff;
+      border: 1px solid #eef0f5;
+      border-radius: 10px;
+      padding: 1px 8px;
+    }
+  }
+}
+
+.mt4 {
+  margin-top: 4px;
 }
 
 .hint {

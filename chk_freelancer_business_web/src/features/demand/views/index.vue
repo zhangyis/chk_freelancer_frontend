@@ -44,6 +44,14 @@
               <div class="name">{{ row.title }}</div>
               <div class="meta">
                 <span class="mono">{{ row.demandNo }}</span>
+                <!-- 外包模式标签（DEMA1）：按集成片 / 按素材 -->
+                <el-tag
+                  size="small"
+                  effect="plain"
+                  :type="row.outsourceMode === 'EPISODE' ? 'warning' : 'info'"
+                >
+                  {{ row.outsourceModeDesc || '按素材' }}
+                </el-tag>
                 <el-tag size="small" effect="plain">{{ row.deliverTypeDesc }}</el-tag>
                 <span>{{ row.theme || '—' }} · {{ row.style || '不限画风' }}</span>
               </div>
@@ -51,10 +59,16 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="镜头" width="150">
+        <el-table-column label="量与验收" width="160">
           <template #default="{ row }">
-            <div>{{ row.shotTotal }} 镜</div>
-            <div class="tiny">A{{ row.shotA }} / B{{ row.shotB }} / C{{ row.shotC }}</div>
+            <template v-if="row.outsourceMode === 'EPISODE'">
+              <div>{{ row.episodeCount || '—' }} 集 · 按集验收</div>
+              <div class="tiny">一集一结算</div>
+            </template>
+            <template v-else>
+              <div>{{ row.materialTotal || row.shotTotal }} {{ unitSuffix(row.materialUnit) }}</div>
+              <div class="tiny">A{{ row.shotA }} / B{{ row.shotB }} / C{{ row.shotC }}</div>
+            </template>
           </template>
         </el-table-column>
 
@@ -165,8 +179,12 @@ const query = reactive({
   keyword: ''
 })
 
-function moreActions(row) {
-  const actions = []
+/** 素材单位后缀（DEMA1）：镜头 / 张 / 条，未配置按镜头兜底 */
+function unitSuffix(code) {
+  return { SHOT: '镜', IMAGE: '张', VIDEO: '条' }[code] || '镜'
+}
+
+function moreActions(row) {  const actions = []
   if (row.status === 'RECRUITING') actions.push({ cmd: 'close', label: '关闭需求' })
   if (['CLOSED', 'FINISHED'].includes(row.status)) actions.push({ cmd: 'copy', label: '复制为新需求' })
   if (['DRAFT', 'CLOSED'].includes(row.status)) actions.push({ cmd: 'delete', label: '删除' })

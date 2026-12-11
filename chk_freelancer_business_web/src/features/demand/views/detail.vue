@@ -9,7 +9,10 @@
           </el-tag>
         </div>
         <div class="sub">
-          <span class="mono">{{ detail.demandNo }}</span> · 发布于 {{ datetime(detail.publishTime) }}
+          <el-tag size="small" effect="plain" :type="detail.outsourceMode === 'EPISODE' ? 'warning' : 'info'">
+            {{ detail.outsourceModeDesc || '按素材' }}
+          </el-tag>
+          <span class="mono" style="margin-left: 8px">{{ detail.demandNo }}</span> · 发布于 {{ datetime(detail.publishTime) }}
         </div>
       </div>
       <div>
@@ -30,6 +33,14 @@
           <div class="card-title">项目信息</div>
           <el-descriptions :column="3" border size="small">
             <el-descriptions-item label="环节">{{ detail.deliverTypeDesc }}</el-descriptions-item>
+            <el-descriptions-item label="外包模式">
+              <el-tag size="small" effect="plain" :type="detail.outsourceMode === 'EPISODE' ? 'warning' : 'info'">
+                {{ detail.outsourceModeDesc || '按素材' }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item v-if="detail.outsourceMode === 'MATERIAL'" label="素材">
+              {{ detail.materialTotal || detail.shotTotal }} {{ unitSuffix(detail.materialUnit) }}（{{ detail.materialUnitDesc || '镜头' }}）
+            </el-descriptions-item>
             <el-descriptions-item label="题材">{{ detail.themeGroup }} / {{ detail.theme || '—' }}</el-descriptions-item>
             <el-descriptions-item label="画风">{{ detail.style || '—' }}</el-descriptions-item>
             <el-descriptions-item label="画幅">{{ detail.aspectRatio || '—' }}</el-descriptions-item>
@@ -50,8 +61,20 @@
         </div>
 
         <div class="page-card mb14">
-          <div class="card-title">镜头配比</div>
-          <el-table :data="detail.shotPlans || []" size="small">
+          <div class="card-title">{{ detail.outsourceMode === 'EPISODE' ? '交付单元（按集）' : '镜头配比' }}</div>
+          <el-alert
+            v-if="detail.outsourceMode === 'EPISODE'"
+            type="info"
+            :closable="false"
+            show-icon
+            class="mb12"
+          >
+            <template #title>
+              按集成片：共 {{ detail.episodeCount || '—' }} 集 × {{ detail.episodeDuration || '—' }} 秒，
+              验收粒度固定「按集」，一集一结算；该模式不填镜头配比。
+            </template>
+          </el-alert>
+          <el-table v-else :data="detail.shotPlans || []" size="small">
             <el-table-column prop="shotLevel" label="等级" width="80">
               <template #default="{ row }">
                 <el-tag size="small" effect="dark" :type="row.shotLevel === 'A' ? 'danger' : row.shotLevel === 'B' ? 'primary' : 'info'">
@@ -69,7 +92,13 @@
             <el-table-column prop="remark" label="说明" />
           </el-table>
           <div class="sum-line">
-            合计 <b>{{ detail.shotTotal }}</b> 镜（A{{ detail.shotA }} / B{{ detail.shotB }} / C{{ detail.shotC }}）
+            <template v-if="detail.outsourceMode === 'EPISODE'">
+              合计 <b>{{ detail.episodeCount || 0 }}</b> 个交付单元（按集验收）
+            </template>
+            <template v-else>
+              合计 <b>{{ detail.materialTotal || detail.shotTotal }}</b> {{ unitSuffix(detail.materialUnit) }}
+              （A{{ detail.shotA }} / B{{ detail.shotB }} / C{{ detail.shotC }}）
+            </template>
           </div>
         </div>
 
@@ -289,6 +318,11 @@ const route = useRoute()
 const router = useRouter()
 const loading = ref(false)
 const detail = ref({})
+
+/** 素材单位后缀（DEMA1）：镜头 / 张 / 条，未配置按镜头兜底 */
+function unitSuffix(code) {
+  return { SHOT: '镜', IMAGE: '张', VIDEO: '条' }[code] || '镜'
+}
 
 /* ==================== OPT1：匹配创作者 + 定向邀约 ==================== */
 const matchList = ref([])
