@@ -354,6 +354,11 @@ async function goApply(demandId) {
   // 拉一次完整详情，报价页需要镜头配比与交期
   try {
     const detail = await getDemandDetail(demandId)
+    // DEMA14：已有有效报价时不进报价页（详情页按钮已锁定，这里再兜一层，省一次跳转）
+    if (detail && detail.myApply) {
+      showToast('您已提交过该需求的报价，请勿重复提交')
+      return
+    }
     activeDemand.value = detail
     view.value = 'apply'
   } catch (err) {

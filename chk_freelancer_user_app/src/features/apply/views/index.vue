@@ -8,6 +8,18 @@
       </div>
 
       <template v-else>
+        <!-- DEMA14：从收藏 / 直达链接再次进报价页时，已有有效报价就直接锁定，不再让填表 -->
+        <div v-if="alreadyApplied" class="dup-card">
+          <van-icon name="passed" class="dup-ico" />
+          <div class="dup-body">
+            <div class="dup-title">您已提交过该需求的报价</div>
+            <div class="dup-sub">
+              当前状态：{{ alreadyApplied.orderActive ? '进行中' : (alreadyApplied.statusDesc || '待审核') }}，
+              请勿重复提交；被驳回或订单终止后可重新报价。
+            </div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="d-head">
             <div class="d-title">{{ demand.title }}</div>
@@ -161,8 +173,15 @@
     </div>
 
     <div v-if="demand" class="apply-bar">
-      <van-button type="primary" block round :loading="submitting" :disabled="submitting" @click="onSubmit">
-        提交报价
+      <van-button
+        type="primary"
+        block
+        round
+        :loading="submitting"
+        :disabled="submitting || submitted || !!alreadyApplied"
+        @click="onSubmit"
+      >
+        {{ submitText }}
       </van-button>
     </div>
   </div>
@@ -179,8 +198,21 @@ const props = defineProps({ demand: { type: Object, default: null } })
 const emit = defineEmits(['back', 'submitted'])
 
 const submitting = ref(false)
+/** DEMA14：本页已提交成功 → 立即置为已报价，同一页面再点也不会发出第二次请求 */
+const submitted = ref(false)
 /** 平台参考价（O9，服务端按 cfg_pricing × 需求配比试算；拿不到则不展示该卡片，不影响报价） */
 const refPrice = ref(null)
+
+/** DEMA14：后端下发的「我对该需求的有效报价」，非空即已报价，禁止再提交 */
+const alreadyApplied = computed(() => (refPrice.value && refPrice.value.myApply) || null)
+
+/** 底部按钮文案：已报价 / 已提交 / 待提交 */
+const submitText = computed(() => {
+  if (alreadyApplied.value) {
+    return `已报价 · ${alreadyApplied.value.orderActive ? '进行中' : (alreadyApplied.value.statusDesc || '待审核')}`
+  }
+  return submitted.value ? '已提交报价' : '提交报价'
+})
 
 const levels = [
   { key: 'A', countField: 'shotA', priceField: 'priceA' },
@@ -227,7 +259,11 @@ async function loadRefPrice() {
 }
 
 onMounted(loadRefPrice)
-watch(() => (props.demand && props.demand.id), loadRefPrice)
+watch(() => (props.demand && props.demand.id), () => {
+  // 换了一条需求：清掉上一次的「已提交」标记，重新按后端返回的 myApply 判断
+  submitted.value = false
+  loadRefPrice()
+})
 
 /** 某等级的参考单价（页面行内提示用） */
 function refOf(level) {
@@ -351,7 +387,8 @@ const mismatchTip = computed(() => {
 })
 
 async function onSubmit() {
-  if (submitting.value) return
+  // DEMA14：loading + 状态双保险，同一页面连点不会发出第二次请求
+  if (submitting.value || submitted.value || alreadyApplied.value) return
   if (!props.demand) return
 
   // DEMA3-D2：按集成片只校验每集单价，按素材仍逐档校验 A/B/C 单价
@@ -415,6 +452,8 @@ async function onSubmit() {
       batchPlan: form.batchPlan,
       applyIntro: form.applyIntro
     })
+    // 提交成功立即置已报价：按钮禁用、文案锁定，避免用户返回后再次提交
+    submitted.value = true
     showToast(`报价成功，预计 ${money(res?.totalAmount)}`)
     emit('submitted', res)
   } catch (err) {
@@ -911,5 +950,37 @@ async function onSubmit() {
   border-radius: 12px;
   color: #c47a12;
   font-size: 11px;
+}
+
+/* DEMA14：已报价锁定提示卡 */
+.dup-card {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0 var(--fl-gutter) 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f2f6ff;
+  border: 0.5px solid rgba(106, 92, 255, 0.14);
+
+  .dup-ico {
+    flex-shrink: 0;
+    margin-top: 1px;
+    font-size: 16px;
+    color: var(--fl-brand);
+  }
+
+  .dup-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--fl-ink);
+  }
+
+  .dup-sub {
+    margin-top: 4px;
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: var(--fl-ink-3);
+  }
 }
 </style>

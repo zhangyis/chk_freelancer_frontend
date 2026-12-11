@@ -194,7 +194,9 @@
         <span class="ab-k">预算</span>
         <span class="ab-v">{{ priceShort(d.budgetMin) }} – {{ priceShort(d.budgetMax) }}</span>
       </div>
-      <van-button class="ab-btn" type="primary" round @click="$emit('go-apply', d.id)">立即报价</van-button>
+      <!-- DEMA14：已提交过有效报价 → 按钮锁定，点击只提示，不再打开报价表单 -->
+      <van-button v-if="myApply" class="ab-btn ab-done" round @click="remindApplied">{{ appliedText }}</van-button>
+      <van-button v-else class="ab-btn" type="primary" round @click="$emit('go-apply', d.id)">立即报价</van-button>
     </div>
     <div v-else-if="d" class="apply-bar">
       <van-button class="ab-btn" type="primary" block round disabled>当前状态不可报价</van-button>
@@ -207,6 +209,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { showToast } from 'vant'
 import { getDemandDetail } from '@/features/demand/api'
 import ShareSheet from '@/features/share/components/share-sheet.vue'
 import EmployerCreditCard from '@/features/review/components/employer-credit-card.vue'
@@ -239,6 +242,24 @@ const shareOpen = ref(false)
 
 const shotPlans = computed(() => d.value?.shotPlans || [])
 const baselines = computed(() => d.value?.baselines || [])
+
+/**
+ * DEMA14：我对这条需求仍然有效的报价（后端只在下发「有效」时返回，失效自动为 null）
+ * 有效 = 待审核 / 已通过 / 已中选且订单未终结；失效（驳回·撤回·过期·订单终止）时按钮回到「立即报价」。
+ */
+const myApply = computed(() => d.value?.myApply || null)
+
+/** 已报价按钮文案：进行中 / 已中选 / 已通过 / 待审核 */
+const appliedText = computed(() => {
+  const m = myApply.value
+  if (!m) return '立即报价'
+  return `已报价 · ${m.orderActive ? '进行中' : (m.statusDesc || '待审核')}`
+})
+
+/** 已报价时的点击反馈：只提示，绝不打开报价表单 */
+function remindApplied() {
+  showToast('您已提交过该需求的报价，请勿重复提交')
+}
 
 /** 金额展示去掉“.00” */
 function priceShort(v) {
@@ -688,6 +709,14 @@ onMounted(load)
 
   .ab-btn.van-button--block {
     width: 100%;
+  }
+
+  /* DEMA14：已报价态用灰底锁定样式，与「可报价」的紫色主按钮区分 */
+  .ab-btn.ab-done {
+    color: #969799;
+    background: #f2f3f5;
+    border-color: #ebedf0;
+    font-weight: 500;
   }
 }
 
