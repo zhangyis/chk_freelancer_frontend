@@ -4,7 +4,7 @@ import request from '@/utils/request'
  * 企业信用（CR5 / CR6，B 端 / business 9901）
  * <p>
  * 数据来源：
- * - 我的信用（CR6）：GET /enterprise/credit/my（分数/等级/成长值/认证清单/近 30 天涨跌）
+ * - 我的信用（CR6）：POST /enterprise/credit/my（分数/等级/成长值/认证清单/近 30 天涨跌）
  * - 涨跌明细（CR6）：POST /enterprise/credit/log/page（仅本企业流水）
  * - 企业资料：POST /enterprise（认证信息、对公账户脱敏值）
  * - 经营看板：POST /dashboard（已完成订单数）
@@ -13,8 +13,8 @@ import request from '@/utils/request'
  * 信用科技口径全部由服务端下发（dem_enterprise + dem_enterprise_credit_log），前端不写死分数与成长值。
  */
 
-/** 我的信用概览（CR6） */
-export const getMyCredit = () => request.get('/enterprise/credit/my')
+/** 我的信用概览（CR6）：按项目规范收敛为 POST，路径不变 */
+export const getMyCredit = () => request.post('/enterprise/credit/my')
 
 /** 我的信用涨跌明细（CR6）：{ pageNum, pageSize, source, keyword, startTime, endTime } */
 export const getCreditLogs = (data) => request.post('/enterprise/credit/log/page', data || {})
