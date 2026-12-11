@@ -23,48 +23,76 @@
             <van-button size="mini" plain type="primary" round @click="fillByRef">一键按参考价填充</van-button>
           </div>
           <div class="ref-list">
-            <div v-for="it in refPrice.items" :key="it.shotLevel" class="ref-row">
-              <span class="rl">{{ it.shotLevel }} 级</span>
-              <span class="rq">{{ money(it.refPrice) }}/镜 × {{ it.quantity }} 镜</span>
-              <span class="ra">{{ money(it.amount) }}</span>
+            <template v-if="!isEpisode">
+              <div v-for="it in refPrice.items || []" :key="it.shotLevel" class="ref-row">
+                <span class="rl">{{ it.shotLevel }} 级</span>
+                <span class="rq">{{ money(it.refPrice) }}/镜 × {{ it.quantity }} 镜</span>
+                <span class="ra">{{ money(it.amount) }}</span>
+              </div>
+            </template>
+            <div v-else-if="refPrice.episodeUnitPrice" class="ref-row">
+              <span class="rl">每集</span>
+              <span class="rq">{{ money(refPrice.episodeUnitPrice) }}/集 × {{ episodeCount }} 集</span>
+              <span class="ra">{{ money(refPrice.refTotal) }}</span>
             </div>
           </div>
           <div class="ref-total">
-            <span>参考总价</span>
+            <span>{{ isEpisode ? '参考总价（预算中值）' : '参考总价' }}</span>
             <b>{{ money(refPrice.refTotal) }}</b>
           </div>
-          <div class="ref-sub">
+          <div v-if="refPrice.suggestMin != null && refPrice.suggestMax != null" class="ref-sub">
             建议报价区间 {{ money(refPrice.suggestMin) }} – {{ money(refPrice.suggestMax) }}
           </div>
-          <div v-if="refPrice.historyUnitPrice" class="ref-sub">
+          <div v-if="!isEpisode && refPrice.historyUnitPrice" class="ref-sub">
             你近期的成交均价 {{ money(refPrice.historyUnitPrice) }}/镜（已完成订单口径）
           </div>
           <div class="ref-note">参考价来自平台配置，仅供你评估工作量，不限制你的报价。</div>
         </div>
 
         <div class="card">
-          <div class="sec-title">镜头报价（数量须与需求配比一致）</div>
-          <div v-for="lv in levels" :key="lv.key" class="quote-row">
-            <div class="qr-label">{{ lv.key }} 级镜头</div>
+          <div class="sec-title">{{ isEpisode ? '整集报价（每集单价 × 集数）' : '镜头报价（数量须与需求配比一致）' }}</div>
+          <!-- DEMA3-D2：按集成片没有镜头配比，报价按「每集单价 × 集数」计价 -->
+          <div v-if="isEpisode" class="quote-row">
+            <div class="qr-label">每集单价</div>
             <div class="qr-need">
-              需求 {{ demand[lv.countField] }} 镜
-              <span v-if="refOf(lv.key)" class="qr-ref">参考 {{ money(refOf(lv.key)) }}/镜</span>
+              共 {{ episodeCount }} 集
+              <span v-if="refPrice && refPrice.episodeUnitPrice" class="qr-ref">参考 {{ money(refPrice.episodeUnitPrice) }}/集</span>
             </div>
             <van-field
-              v-model="form[lv.priceField]"
+              v-model="form.episodeUnitPrice"
               type="number"
               inputmode="decimal"
               min="0"
-              label="单价（元/镜）"
-              placeholder="填写单价"
+              label="单价（元/集）"
+              placeholder="填写每集单价"
               class="qr-price"
             />
           </div>
+          <template v-else>
+            <div v-for="lv in levels" :key="lv.key" class="quote-row">
+              <div class="qr-label">{{ lv.key }} 级镜头</div>
+              <div class="qr-need">
+                需求 {{ demand[lv.countField] }} 镜
+                <span v-if="refOf(lv.key)" class="qr-ref">参考 {{ money(refOf(lv.key)) }}/镜</span>
+              </div>
+              <van-field
+                v-model="form[lv.priceField]"
+                type="number"
+                inputmode="decimal"
+                min="0"
+                label="单价（元/镜）"
+                placeholder="填写单价"
+                class="qr-price"
+              />
+            </div>
+          </template>
           <div class="calc">
             <span>预估总价</span>
             <span class="calc-val">{{ money(estimated) }}</span>
           </div>
-          <div class="calc-tip">仅供预估，最终金额以服务端按“数量 × 单价”核算为准。</div>
+          <div class="calc-tip">
+            仅供预估，最终金额以服务端按“{{ isEpisode ? '每集单价 × 集数' : '数量 × 单价' }}”核算为准。
+          </div>
 
           <!-- O9：您的报价 vs 需求方预算区间 -->
           <div v-if="compare" class="cmp" :class="compare.level">
@@ -126,7 +154,8 @@
 
         <div class="tip-card">
           <van-icon name="info-o" />
-          <span>提交后同一需求不可重复报价；A/B/C 数量按需求配比自动带入，请核对承接口径。</span>
+          <span v-if="isEpisode">按集成片需求按「每集单价 × 集数」计价，集数由需求方固化；提交后同一需求不可重复报价。</span>
+          <span v-else>提交后同一需求不可重复报价；A/B/C 数量按需求配比自动带入，请核对承接口径。</span>
         </div>
       </template>
     </div>
@@ -162,10 +191,15 @@ const form = reactive({
   priceA: '',
   priceB: '',
   priceC: '',
+  episodeUnitPrice: '',
   deliveryDays: '',
   batchPlan: '',
   applyIntro: ''
 })
+
+/** DEMA2/DEMA3：按集成片（EPISODE）走「每集单价 × 集数」，按素材仍是 A/B/C 单价 × 数量 */
+const isEpisode = computed(() => props.demand?.outsourceMode === 'EPISODE')
+const episodeCount = computed(() => Number(props.demand?.episodeCount) || 0)
 
 // 需求变化时，交期默认带入需求交期；单价留空由接单人填
 watch(
@@ -197,9 +231,23 @@ function refOf(level) {
   return hit ? hit.refPrice : null
 }
 
-/** 一键按参考价填充 A/B/C 单价（仍可手动改） */
+/** 一键按参考价填充（按素材填 A/B/C 单价；按集填每集单价），仍可手动改 */
 function fillByRef() {
-  const list = (refPrice.value && refPrice.value.items) || []
+  const data = refPrice.value
+  if (!data) {
+    showToast('参考价暂不可用')
+    return
+  }
+  if (isEpisode.value) {
+    if (data.episodeUnitPrice == null) {
+      showToast('需求方未填预算，暂无法给每集参考价')
+      return
+    }
+    form.episodeUnitPrice = String(data.episodeUnitPrice)
+    showToast('已按参考价填充，可继续调整')
+    return
+  }
+  const list = data.items || []
   if (!list.length) {
     showToast('参考价暂不可用')
     return
@@ -216,6 +264,11 @@ function fillByRef() {
 // 金额不信任前端，这里仅做展示用预估
 const estimated = computed(() => {
   if (!props.demand) return 0
+  if (isEpisode.value) {
+    // DEMA3-D2：按集成片 = 每集单价 × 集数
+    const price = Number(form.episodeUnitPrice) || 0
+    return Math.round(price * episodeCount.value * 100) / 100
+  }
   let sum = 0
   levels.forEach((lv) => {
     const qty = Number(props.demand[lv.countField]) || 0
@@ -275,10 +328,10 @@ const deviationTip = computed(() => {
   return `报价与参考价偏差较大（${dir}参考总价 ${Math.abs(pct * 100).toFixed(0)}%，阈值 ${limit}%），可能影响录用`
 })
 
-// 交期参考建议：按平台参考产能反算，仅提示，不阻挡提交（B21）
+// 交期参考建议：按平台参考产能反算，仅提示，不阻挡提交（B21）；按集成片没有镜头量，不提示
 const suggestTip = computed(() => {
   const d = props.demand
-  if (!d || !d.suggestDeliveryDays) return ''
+  if (!d || isEpisode.value || !d.shotTotal || !d.suggestDeliveryDays) return ''
   return `参考建议：按平台参考产能 ${d.refDailyCapacity} 镜/天，${d.shotTotal} 镜约需 ${d.suggestDeliveryDays} 天`
     + '（仅建议，不阻挡提交）'
 })
@@ -296,19 +349,39 @@ async function onSubmit() {
   if (submitting.value) return
   if (!props.demand) return
 
-  const items = []
-  for (const lv of levels) {
-    const qty = Number(props.demand[lv.countField])
-    const price = form[lv.priceField]
+  // DEMA3-D2：按集成片只校验每集单价，按素材仍逐档校验 A/B/C 单价
+  const payload = { demandId: props.demand.id }
+  if (isEpisode.value) {
+    const price = form.episodeUnitPrice
     if (price === '' || price === null || Number.isNaN(Number(price))) {
-      showToast(`请填写 ${lv.key} 级镜头单价`)
+      showToast('请填写每集单价')
       return
     }
     if (Number(price) <= 0) {
-      showToast(`${lv.key} 级镜头单价须大于 0`)
+      showToast('每集单价须大于 0')
       return
     }
-    items.push({ shotLevel: lv.key, quantity: qty, unitPrice: Number(price) })
+    if (!episodeCount.value) {
+      showToast('该需求未填集数，暂不能按集报价')
+      return
+    }
+    payload.episodeUnitPrice = Number(price)
+  } else {
+    const items = []
+    for (const lv of levels) {
+      const qty = Number(props.demand[lv.countField])
+      const price = form[lv.priceField]
+      if (price === '' || price === null || Number.isNaN(Number(price))) {
+        showToast(`请填写 ${lv.key} 级镜头单价`)
+        return
+      }
+      if (Number(price) <= 0) {
+        showToast(`${lv.key} 级镜头单价须大于 0`)
+        return
+      }
+      items.push({ shotLevel: lv.key, quantity: qty, unitPrice: Number(price) })
+    }
+    payload.items = items
   }
 
   const deliveryDays = Number(form.deliveryDays)
@@ -332,8 +405,7 @@ async function onSubmit() {
   submitting.value = true
   try {
     const res = await submitApply({
-      demandId: props.demand.id,
-      items,
+      ...payload,
       deliveryDays,
       batchPlan: form.batchPlan,
       applyIntro: form.applyIntro

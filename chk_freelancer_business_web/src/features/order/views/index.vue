@@ -50,6 +50,15 @@
               <div class="meta">
                 <span class="mono">{{ row.orderNo }}</span>
                 <el-tag v-if="row.source === 'PACKAGE'" size="small" effect="plain">整包</el-tag>
+                <!-- DEMA2：外包模式一眼可辨（按集成片 / 按素材） -->
+                <el-tag
+                  v-if="row.outsourceMode"
+                  size="small"
+                  effect="plain"
+                  :type="row.outsourceMode === 'EPISODE' ? 'warning' : 'info'"
+                >
+                  {{ row.outsourceModeDesc || (row.outsourceMode === 'EPISODE' ? '按集成片' : '按素材') }}
+                </el-tag>
               </div>
             </div>
           </template>
@@ -61,7 +70,11 @@
 
         <el-table-column label="进度" width="150">
           <template #default="{ row }">
-            <div class="progress">
+            <!-- 按集成片：进度按集看，不显示镜头数（该模式没有镜头记录） -->
+            <div v-if="row.outsourceMode === 'EPISODE'" class="qty">
+              <span>{{ row.progressLabel || (row.episodeCount + ' 集 · 按集验收') }}</span>
+            </div>
+            <div v-else class="progress">
               <el-progress
                 :percentage="row.shotTotal ? Math.round((row.shotPassed / row.shotTotal) * 100) : 0"
                 :stroke-width="6"
@@ -185,8 +198,12 @@ onMounted(load)
   }
 }
 
-.todo {
-  font-size: 11px;
+.qty {
+  font-size: 11.5px;
+  color: #5b4be8;
+}
+
+.todo {  font-size: 11px;
   color: #e6a23c;
   margin-top: 2px;
 }

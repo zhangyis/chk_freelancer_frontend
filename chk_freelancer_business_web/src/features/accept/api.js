@@ -12,6 +12,9 @@ export const acceptShot = (data) => request.post('/accept/shot', data)
 /** 批量验收，不传 shotIds 则处理该单元全部待验收镜头 */
 export const batchAccept = (data) => request.post('/accept/batch', data)
 
+/** 按集成片：整集验收（pass=true 通过并结算本集 / pass=false 驳回占 1 次返工） */
+export const acceptEpisode = (data) => request.post('/accept/episode', data)
+
 /** 免费次数用尽后：PAID 付费返工 / ACCEPT 接受交付 */
 export const reworkDecision = (data) => request.post('/accept/rework-decision', data)
 

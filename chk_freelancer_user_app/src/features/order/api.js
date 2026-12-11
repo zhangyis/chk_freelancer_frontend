@@ -42,3 +42,26 @@ export const getDeliverPackages = (orderId, unitId) =>
  */
 export const getReworkOverview = (orderId, unitId) =>
   request.post(`/order/${orderId}/unit/${unitId}/rework`)
+
+/* ==================== DEMA2：按集成片 · 整集交付 ==================== */
+
+/**
+ * 上传整集成片 / 附件：返回 { url, fileName, size, duration }
+ * 按集订单没有镜头，一集上传一个成片（mp4/mov），时长由后端解析
+ */
+export const uploadEpisodeFile = (orderId, unitId, file, kind = 'video', onProgress) => {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('kind', kind)
+  return request.post(`/order/${orderId}/unit/${unitId}/episode-file`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 600000,
+    onUploadProgress: onProgress
+  })
+}
+
+/**
+ * 整集交付：{ unitId, version, videoUrl, previewUrl, originUrl, duration, remark }
+ * 一集一个交付单元，驳回后重交同一集；version 为该集当前版本号（仅用于幂等键）
+ */
+export const deliverEpisode = (orderId, data) => request.post(`/order/${orderId}/deliver-episode`, data)

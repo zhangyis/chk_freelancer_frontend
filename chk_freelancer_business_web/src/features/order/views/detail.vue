@@ -11,6 +11,15 @@
         <div class="sub">
           <span class="mono">{{ detail.orderNo }}</span>
           · 接单人 {{ detail.creatorName }} · 交期 {{ date(detail.deadline) }}
+          <el-tag
+            size="small"
+            effect="plain"
+            :type="isEpisode ? 'warning' : 'info'"
+            style="margin-left: 8px"
+          >
+            {{ isEpisode ? '按集成片 · 按集验收' : '按素材 · 逐镜验收' }}
+          </el-tag>
+          <span class="text-muted" style="margin-left: 8px">{{ detail.quantityLabel }}</span>
         </div>
       </div>
       <div class="head-actions">
@@ -21,7 +30,7 @@
           v-perm="'order.accept'"
           @click="$router.push(`/accept/${detail.id}`)"
         >
-          逐镜验收
+          {{ isEpisode ? '按集验收' : '逐镜验收' }}
         </el-button>
       </div>
     </div>
@@ -53,9 +62,13 @@
           <div class="card-title">交付单元</div>
           <el-table :data="detail.units || []" size="small">
             <el-table-column prop="name" label="单元" min-width="150" />
-            <el-table-column label="镜头" width="100">
+            <!-- 按集成片：单元即集，不显示镜头数；按素材显示镜头通过数 -->
+            <el-table-column :label="isEpisode ? '集进度' : '镜头'" width="110">
               <template #default="{ row }">
-                <span class="mono">{{ row.shotPassed }}/{{ row.shotCount }}</span>
+                <span v-if="isEpisode" class="mono">
+                  {{ row.status === 'PASSED' || row.status === 'SETTLED' ? '已通过' : '待验收' }}
+                </span>
+                <span v-else class="mono">{{ row.shotPassed }}/{{ row.shotCount }}</span>
               </template>
             </el-table-column>
             <el-table-column label="金额" width="110" align="right">
@@ -91,9 +104,15 @@
         </div>
 
         <div class="page-card mb14">
-          <div class="card-title">镜头进度</div>
+          <div class="card-title">{{ isEpisode ? '集进度' : '镜头进度' }}</div>
           <el-progress :percentage="detail.progressPercent || 0" :stroke-width="14" text-inside />
-          <div class="progress-meta">
+          <div class="progress-meta" v-if="isEpisode">
+            <span class="ok">已通过 {{ detail.episodePassed || 0 }} 集</span>
+            <span class="danger">需修改 {{ detail.episodeRework || 0 }} 集</span>
+            <span>已结算 {{ detail.episodeSettled || 0 }} 集</span>
+            <span>共 {{ detail.episodeCount || 0 }} 集</span>
+          </div>
+          <div class="progress-meta" v-else>
             <span>已交付 {{ detail.shotDelivered }} 镜</span>
             <span class="ok">通过 {{ detail.shotPassed }}</span>
             <span class="danger">需修改 {{ detail.shotRework }}</span>
@@ -133,6 +152,12 @@
             <el-descriptions-item label="单集时长">{{ detail.snapshot.episodeDuration || '—' }} 秒</el-descriptions-item>
             <el-descriptions-item label="验收粒度">
               {{ detail.acceptGranularityDesc }}（返工上限 {{ detail.reworkLimit }} 次）
+            </el-descriptions-item>
+            <el-descriptions-item label="外包模式">
+              {{ detail.outsourceModeDesc || '按素材' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="量口径">
+              {{ detail.quantityLabel || ((detail.materialTotal || 0) + ' ' + (detail.materialUnitDesc || '镜')) }}
             </el-descriptions-item>
             <el-descriptions-item label="色调要求" :span="3">{{ detail.snapshot.toneRequirement || '—' }}</el-descriptions-item>
             <el-descriptions-item label="交付清单" :span="3">{{ detail.snapshot.deliverList || '—' }}</el-descriptions-item>
@@ -235,7 +260,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ContractPanel from '@/features/contract/components/ContractPanel.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -248,6 +273,9 @@ const route = useRoute()
 const router = useRouter()
 const loading = ref(false)
 const detail = ref({})
+
+/** DEMA2：按集成片 → 详情按「集」展示进度与验收口径（历史订单无该字段，按素材兜底） */
+const isEpisode = computed(() => detail.value.outsourceMode === 'EPISODE')
 
 /* 时间轴节点状态：done 绿 / current 蓝 / pending 灰 / error·canceled 红 / skipped 灰线 */
 function tlState(t) {

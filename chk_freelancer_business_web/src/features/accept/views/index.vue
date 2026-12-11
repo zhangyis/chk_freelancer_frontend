@@ -10,6 +10,14 @@
         </div>
         <div class="sub">
           {{ panel.orderNo }} · {{ panel.unitName }} · 本段 {{ money(panel.unitTotalAmount) }}
+          <el-tag
+            size="small"
+            effect="plain"
+            :type="isEpisode ? 'warning' : 'info'"
+            style="margin-left: 8px"
+          >
+            {{ isEpisode ? '按集成片 · 按集验收' : '按素材 · 逐镜验收' }}
+          </el-tag>
         </div>
       </div>
       <div class="head-actions">
@@ -43,8 +51,8 @@
       </template>
     </el-alert>
 
-    <!-- 单元切换 -->
-    <div class="unit-tabs page-card mb12">
+    <!-- 单元切换（按素材） -->
+    <div class="unit-tabs page-card mb12" v-if="!isEpisode">
       <div
         v-for="u in panel.units || []"
         :key="u.id"
@@ -64,10 +72,15 @@
     <div class="page-card mb12 progress-card">
       <div class="progress-left">
         <el-progress :percentage="panel.progressPercent || 0" :stroke-width="10" />
-        <div class="progress-meta">
+        <div class="progress-meta" v-if="isEpisode">
+          通过 <b class="ok">{{ panel.episodePassed || 0 }}</b> · 需修改 <b class="danger">{{ panel.episodeRework || 0 }}</b> ·
+          待验收 <b>{{ panel.episodeWaitAccept || 0 }}</b> · 待交付 <b class="muted">{{ panel.episodeWaitDeliver || 0 }}</b>
+          （共 {{ panel.episodeTotal || 0 }} 集）
+        </div>
+        <div class="progress-meta" v-else>
           通过 <b class="ok">{{ panel.passed }}</b> · 需修改 <b class="danger">{{ panel.rework }}</b> ·
           待验收 <b>{{ panel.waitAccept }}</b> · 待交付 <b class="muted">{{ panel.deliverable }}</b>
-          （共 {{ panel.total }} 镜）
+          （共 {{ panel.total }} {{ panel.materialUnitDesc === '张' ? '张' : panel.materialUnitDesc === '条' ? '条' : '镜' }}）
         </div>
       </div>
       <div class="progress-right">
@@ -76,12 +89,134 @@
           <span class="muted">/ 本段 {{ money(panel.unitTotalAmount) }}</span>
         </div>
         <div class="unlock-tip">
-          {{ panel.unlockedAmount > 0 ? '本段全部通过，已触发结算' : '本段未全部通过，暂不解冻' }}
+          {{ panel.unlockedAmount > 0 ? (isEpisode ? '本集已通过，已触发结算' : '本段全部通过，已触发结算') : (isEpisode ? '本集未通过，暂不解冻' : '本段未全部通过，暂不解冻') }}
         </div>
       </div>
     </div>
 
-    <el-row :gutter="12">
+    <!-- ========== 按集成片：整单集清单（不出现镜头网格） ========== -->
+    <el-row :gutter="12" v-if="isEpisode">
+      <el-col :span="15">
+        <div class="page-card">
+          <div class="card-head">
+            <span class="card-title">按集验收（{{ panel.episodeTotal || 0 }} 集）</span>
+            <span class="dim">一集一个结论：通过即结算本集；驳回占该集 1 次免费返工</span>
+          </div>
+          <div class="ep-grid">
+            <div
+              v-for="ep in panel.episodes || []"
+              :key="ep.unitId"
+              class="ep-card"
+              :class="[String(ep.status).toLowerCase(), { selected: ep.unitId === panel.unitId }]"
+              @click="switchUnit(ep.unitId)"
+            >
+              <div class="ep-head">
+                <span class="ep-no">第 {{ ep.episodeNo }} 集</span>
+                <el-tag size="small" :type="unitStatusType(ep.status)">{{ ep.statusDesc }}</el-tag>
+              </div>
+              <div class="ep-media">
+                <video v-if="isVideoUrl(ep.videoUrl)" :src="ep.videoUrl" preload="metadata" muted />
+                <img v-else-if="ep.previewUrl" :src="ep.previewUrl" @error="hideImg" />
+                <div v-else class="ph">{{ ep.status === 'WAIT_DELIVER' ? '未交付' : '无成片' }}</div>
+                <span class="ep-badge" :class="String(ep.status).toLowerCase()">{{ badgeText(ep.status) }}</span>
+              </div>
+              <div class="ep-meta">
+                <span class="red">{{ money(ep.amount) }}</span>
+                <span class="dim">
+                  <template v-if="ep.version">v{{ ep.version }} · 共 {{ ep.versionCount }} 版 · </template>
+                  返工 {{ ep.reworkUsed }}/{{ ep.reworkUsed + ep.reworkLeft }}
+                </span>
+              </div>
+              <div v-if="ep.deliverRemark" class="ep-remark">备注：{{ ep.deliverRemark }}</div>
+              <div v-if="ep.rejectReason" class="ep-reject">
+                {{ ep.rejectType ? ep.rejectType + '：' : '' }}{{ ep.rejectReason }}
+              </div>
+            </div>
+            <el-empty v-if="!panel.episodes?.length" description="该订单还没有集" />
+          </div>
+        </div>
+      </el-col>
+
+      <el-col :span="9">
+        <div class="page-card detail-card" v-if="currentEpisode">
+          <div class="card-head">
+            <span class="card-title">第 {{ currentEpisode.episodeNo }} 集</span>
+            <div class="head-right">
+              <el-tag v-if="currentEpisode.version" size="small" effect="plain" class="ver-tag">
+                v{{ currentEpisode.version }}<span v-if="currentEpisode.versionCount > 1"> · 共 {{ currentEpisode.versionCount }} 版</span>
+              </el-tag>
+              <el-tag size="small" :type="unitStatusType(currentEpisode.status)">{{ currentEpisode.statusDesc }}</el-tag>
+            </div>
+          </div>
+
+          <div class="ep-player">
+            <video v-if="isVideoUrl(currentEpisode.videoUrl)" :src="currentEpisode.videoUrl" controls />
+            <img v-else-if="currentEpisode.previewUrl" :src="currentEpisode.previewUrl" @error="hideImg" />
+            <div v-else class="ph">{{ currentEpisode.status === 'WAIT_DELIVER' ? '尚未交付' : '无成片' }}</div>
+            <div class="watermark" v-if="currentEpisode.videoUrl && !currentEpisode.canViewOrigin">
+              <span v-for="i in 12" :key="i">辰漫坊 · 未验收预览</span>
+            </div>
+          </div>
+
+          <div class="ep-info">
+            <div class="ep-row"><span>成片时长</span><b>{{ currentEpisode.duration ? currentEpisode.duration + ' 秒' : '—' }}</b></div>
+            <div class="ep-row"><span>提交人 / 时间</span><b>{{ currentEpisode.submitterName || '—' }} · {{ fmtTime(currentEpisode.submitTime) }}</b></div>
+            <div class="ep-row"><span>本集金额</span><b>{{ money(currentEpisode.amount) }}</b></div>
+            <div class="ep-row"><span>返工次数</span><b>{{ currentEpisode.reworkUsed }} / {{ currentEpisode.reworkUsed + currentEpisode.reworkLeft }}</b></div>
+            <div class="ep-row" v-if="currentEpisode.deliverRemark"><span>交付备注</span><b class="wrap">{{ currentEpisode.deliverRemark }}</b></div>
+          </div>
+
+          <div class="ep-files" v-if="currentEpisode.files?.length">
+            <div class="anno-title">交付文件（{{ currentEpisode.files.length }}）</div>
+            <div v-for="(f, i) in currentEpisode.files" :key="i" class="ep-file">
+              <span class="cf-kind">{{ f.kind }}</span>
+              <a :href="f.url" target="_blank" rel="noopener">{{ f.fileName || f.url }}</a>
+            </div>
+          </div>
+
+          <div class="reject-info" v-if="currentEpisode.rejectReason">
+            <div class="label">上次驳回</div>
+            <div class="text">{{ currentEpisode.rejectType ? currentEpisode.rejectType + '：' : '' }}{{ currentEpisode.rejectReason }}</div>
+          </div>
+
+          <div class="shot-actions">
+            <el-button
+              style="flex: 1"
+              :disabled="currentEpisode.locked || !currentEpisode.canReject || settledDisabled"
+              v-perm="'order.accept'"
+              @click="openReject(currentEpisode)"
+            >
+              本集需修改
+            </el-button>
+            <el-button
+              style="flex: 1"
+              type="primary"
+              :disabled="!currentEpisode.canAccept || settledDisabled"
+              v-perm="'order.accept'"
+              @click="passEpisode(currentEpisode)"
+            >
+              本集通过
+            </el-button>
+          </div>
+          <div v-if="settledDisabled" class="settled-tip detail-tip">已结算不可操作</div>
+
+          <el-alert v-if="currentEpisode.locked" type="error" :closable="false" show-icon class="mt10">
+            <template #title>本集免费返工次数已用尽，请选择「付费返工」或「接受当前交付」</template>
+          </el-alert>
+          <el-button
+            v-if="currentEpisode.locked"
+            type="warning"
+            style="width: 100%; margin-top: 8px"
+            @click="decisionVisible = true"
+          >
+            处理返工次数用尽
+          </el-button>
+        </div>
+        <el-empty v-else description="选择左侧某一集查看成片" />
+      </el-col>
+    </el-row>
+
+    <el-row :gutter="12" v-if="!isEpisode">
       <!-- 镜头网格 -->
       <el-col :span="15">
         <div class="page-card">
@@ -352,7 +487,7 @@
     </el-dialog>
 
     <!-- 驳回弹窗 -->
-    <el-dialog v-model="rejectVisible" :title="`驳回 ${rejectTarget?.shotNo || ''}`" width="480px">
+    <el-dialog v-model="rejectVisible" :title="`驳回 ${rejectTarget?.shotNo || (rejectTarget?.episodeNo ? '第 ' + rejectTarget.episodeNo + ' 集' : '')}`" width="480px">
       <el-form label-width="90px">
         <el-form-item label="问题类型" required>
           <el-select v-model="rejectForm.problemType" style="width: 100%">
@@ -367,7 +502,7 @@
             placeholder="具体哪里不对，越具体返工越快"
           />
         </el-form-item>
-        <el-form-item label="圈选位置">
+        <el-form-item label="圈选位置" v-if="!isEpisode">
           <div class="pos-row">
             <el-input-number v-model="rejectForm.posX" :min="0" :max="100" :step="5" controls-position="right" />
             <el-input-number v-model="rejectForm.posY" :min="0" :max="100" :step="5" controls-position="right" />
@@ -408,7 +543,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Unlock } from '@element-plus/icons-vue'
-import { getPanel, acceptShot, batchAccept, reworkDecision, extendAutoAccept, getDeliverPackage, downloadDeliverPackage, getShotVersions, compareShotVersions, getReworkRecords } from '@/features/accept/api'
+import { getPanel, acceptShot, batchAccept, acceptEpisode, reworkDecision, extendAutoAccept, getDeliverPackage, downloadDeliverPackage, getShotVersions, compareShotVersions, getReworkRecords } from '@/features/accept/api'
 import { getOrderPage } from '@/features/order/api'
 import { money, countdown, unitStatusType, shotStatusType } from '@/utils/format'
 
@@ -543,6 +678,20 @@ const settledDisabled = computed(() =>
   panel.value.unitStatus === 'SETTLED' || panel.value.orderStatus === 'FINISHED'
 )
 
+/** DEMA2：按集成片 → 页面切成「集清单 + 整集成片」，不渲染镜头网格 */
+const isEpisode = computed(() => panel.value.outsourceMode === 'EPISODE')
+
+/** 当前选中的那一集（面板返回整单集清单，当前集由 unitId 定位） */
+const currentEpisode = computed(() => {
+  const list = panel.value.episodes || []
+  return list.find((ep) => ep.unitId === panel.value.unitId) || list[0] || null
+})
+
+/** 成片是否按视频播放（图片预览则渲染图片） */
+function isVideoUrl(url) {
+  return /\.(mp4|mov)(\?|$)/i.test(url || '')
+}
+
 const problemTypes = ['角色不一致', '画风跑偏', '等级不符', '细节错误', '需求理解偏差', '新增需求']
 
 const rejectForm = reactive({
@@ -630,21 +779,49 @@ function openReject(shot) {
 async function doReject() {
   submitting.value = true
   try {
-    const res = await acceptShot({
-      shotId: rejectTarget.value.id,
-      pass: false,
-      problemType: rejectForm.problemType,
-      problemContent: rejectForm.problemContent,
-      posX: rejectForm.posX,
-      posY: rejectForm.posY,
-      posW: rejectForm.posW,
-      posH: rejectForm.posH
-    })
+    const res = isEpisode.value
+      ? await acceptEpisode({
+          unitId: rejectTarget.value.unitId,
+          pass: false,
+          problemType: rejectForm.problemType,
+          problemContent: rejectForm.problemContent
+        })
+      : await acceptShot({
+          shotId: rejectTarget.value.id,
+          pass: false,
+          problemType: rejectForm.problemType,
+          problemContent: rejectForm.problemContent,
+          posX: rejectForm.posX,
+          posY: rejectForm.posY,
+          posW: rejectForm.posW,
+          posH: rejectForm.posH
+        })
     rejectVisible.value = false
-    afterAccept(res)
+    if (isEpisode.value) {
+      ElMessage.warning('本集已驳回，占 1 次返工，接单方需重交整集')
+      await load()
+    } else {
+      afterAccept(res)
+    }
   } finally {
     submitting.value = false
   }
+}
+
+/** 按集成片：整集通过（本集结算，全部集通过则订单完成 → 归档） */
+async function passEpisode(ep) {
+  await ElMessageBox.confirm(
+    `第 ${ep.episodeNo} 集整集通过后本集金额 ${money(ep.amount)} 立即结算，且不可撤销，确定？`,
+    '本集通过',
+    { type: 'warning' }
+  )
+  const res = await acceptEpisode({ unitId: ep.unitId, pass: true })
+  if (res.allPassed) {
+    ElMessage.success(`第 ${ep.episodeNo} 集已通过，已结算 ${money(ep.amount)}`)
+  } else {
+    ElMessage.success('已保存')
+  }
+  await load()
 }
 
 async function batchAll(pass) {
@@ -1237,6 +1414,222 @@ onMounted(load)
 
     .opt-desc {
       font-size: 11.5px;
+      color: #8d94a6;
+    }
+  }
+}
+
+/* ---------- DEMA2：按集成片 · 集清单 ---------- */
+
+.ep-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  max-height: 620px;
+  overflow-y: auto;
+}
+
+.ep-card {
+  border: 1px solid #eef0f5;
+  border-radius: 8px;
+  padding: 9px 10px;
+  cursor: pointer;
+  transition: all 0.15s;
+  background: #fff;
+
+  &:hover {
+    border-color: #d8d2fb;
+  }
+
+  &.selected {
+    border-color: #5b4be8;
+    box-shadow: 0 0 0 3px rgba(91, 75, 232, 0.12);
+  }
+
+  &.reworking {
+    border-color: #fbc4c4;
+  }
+
+  .ep-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+
+    .ep-no {
+      font-size: 13px;
+      font-weight: 600;
+    }
+  }
+
+  .ep-media {
+    position: relative;
+    height: 92px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #f2f3f8;
+    display: grid;
+    place-items: center;
+
+    img,
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .ph {
+      font-size: 11px;
+      color: #b6bccb;
+    }
+
+    .ep-badge {
+      position: absolute;
+      right: 4px;
+      bottom: 4px;
+      font-size: 9.5px;
+      color: #fff;
+      border-radius: 3px;
+      padding: 0 4px;
+
+      &.passed,
+      &.settled {
+        background: #22a06b;
+      }
+
+      &.reworking {
+        background: #f56c6c;
+      }
+
+      &.wait_accept {
+        background: #e6a23c;
+      }
+
+      &.wait_deliver {
+        background: #b6bccb;
+      }
+    }
+  }
+
+  .ep-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 11.5px;
+    margin-top: 6px;
+
+    .red {
+      color: #e6483d;
+      font-weight: 600;
+    }
+  }
+
+  .ep-remark,
+  .ep-reject {
+    font-size: 11px;
+    line-height: 1.6;
+    margin-top: 4px;
+    color: #6b7280;
+    word-break: break-all;
+  }
+
+  .ep-reject {
+    color: #e6483d;
+  }
+}
+
+.ep-player {
+  position: relative;
+  height: 240px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #000;
+  display: grid;
+  place-items: center;
+
+  video {
+    width: 100%;
+    height: 100%;
+    background: #000;
+  }
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .ph {
+    font-size: 12px;
+    color: #b6bccb;
+  }
+
+  .watermark {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: center;
+    gap: 22px 30px;
+    transform: rotate(-24deg);
+    pointer-events: none;
+
+    span {
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.26);
+      white-space: nowrap;
+    }
+  }
+}
+
+.ep-info {
+  margin-top: 10px;
+
+  .ep-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 11.5px;
+    color: #8d94a6;
+    padding: 4px 0;
+    border-bottom: 1px dashed #f2f3f5;
+
+    b {
+      color: #323233;
+      font-weight: 500;
+      text-align: right;
+
+      &.wrap {
+        max-width: 62%;
+        word-break: break-all;
+      }
+    }
+  }
+}
+
+.ep-files {
+  margin-top: 10px;
+
+  .anno-title {
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+
+  .ep-file {
+    font-size: 11.5px;
+    line-height: 1.9;
+    color: #6b7280;
+
+    a {
+      color: #5b4be8;
+      text-decoration: none;
+    }
+
+    .cf-kind {
+      display: inline-block;
+      min-width: 52px;
       color: #8d94a6;
     }
   }

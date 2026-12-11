@@ -119,8 +119,10 @@
 
           <div class="items">
             <div v-for="it in a.items || []" :key="it.shotLevel" class="item">
-              <span>{{ it.shotLevel }} {{ it.quantity }} 镜</span>
-              <span class="mono">{{ money(it.unitPrice) }}/镜</span>
+              <!-- DEMA3-D2：按集成片明细等级为 EP，一集一价（每集单价 × 集数） -->
+              <span v-if="it.shotLevel === 'EP'">整集 {{ it.quantity }} 集</span>
+              <span v-else>{{ it.shotLevel }} {{ it.quantity }} 镜</span>
+              <span class="mono">{{ money(it.unitPrice) }}/{{ it.shotLevel === 'EP' ? '集' : '镜' }}</span>
             </div>
           </div>
 

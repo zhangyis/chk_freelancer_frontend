@@ -38,7 +38,7 @@
 
         <div class="ac-items">
           <span v-for="(it, i) in a.items || []" :key="i" class="item-tag">
-            {{ it.shotLevel }} {{ it.quantity }} 镜 × {{ money(it.unitPrice) }}
+            {{ itemText(it) }}
           </span>
         </div>
 
@@ -85,6 +85,14 @@ const emptyText = computed(() =>
 
 function statusText(row) {
   return applyStatusText(row)
+}
+
+/** DEMA3-D2：按集成片明细等级是 EP（每集单价 × 集数），不能显示成「EP x 镜 /元每镜」 */
+function itemText(it) {
+  if (it.shotLevel === 'EP') {
+    return `整集 ${it.quantity} 集 × ${money(it.unitPrice)}/集`
+  }
+  return `${it.shotLevel} ${it.quantity} 镜 × ${money(it.unitPrice)}`
 }
 
 function buildParams() {

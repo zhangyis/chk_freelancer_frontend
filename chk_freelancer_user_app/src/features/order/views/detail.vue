@@ -26,6 +26,10 @@
         <div class="d-tags">
           <span class="tag">{{ d.deliverTypeDesc || d.deliverType }}</span>
           <span class="tag">验收粒度：{{ d.acceptGranularityDesc || d.acceptGranularity }}</span>
+          <!-- DEMA2：按集成片 → 整集交付/按集验收；按素材 → 逐镜交付 -->
+          <span class="tag" :class="{ mode: isEpisode }">
+            {{ isEpisode ? '按集成片 · 按集交付' : '按素材 · 逐镜交付' }}
+          </span>
         </div>
         <div v-if="d.pendingTodo" class="d-todo">
           <van-icon name="clock-o" />
@@ -44,24 +48,29 @@
       />
 
       <div class="card">
-        <div class="sec-title">镜头进度</div>
+        <div class="sec-title">{{ isEpisode ? '集进度' : '镜头进度' }}</div>
         <van-progress :percentage="d.progressPercent || 0" stroke-width="6" class="prog" />
-        <div class="metric-grid">
+        <div class="metric-grid" :class="{ ep: isEpisode }">
           <div class="metric">
-            <div class="mv">{{ d.shotTotal }}</div>
-            <div class="mk">镜头总数</div>
+            <div class="mv">{{ isEpisode ? (d.episodeCount || 0) : d.shotTotal }}</div>
+            <div class="mk">{{ isEpisode ? '总集数' : '镜头总数' }}</div>
           </div>
           <div class="metric">
-            <div class="mv">{{ d.shotPassed }}</div>
+            <div class="mv">{{ isEpisode ? (d.episodePassed || 0) : d.shotPassed }}</div>
             <div class="mk">已通过</div>
           </div>
+          <!-- DEMA3-D3：按集进度取后端按真实单元状态统计的三个计数，不再用「总集数 - 已通过」硬算 -->
           <div class="metric">
-            <div class="mv">{{ d.shotWaitDeliver }}</div>
-            <div class="mk">待交付</div>
+            <div class="mv">{{ isEpisode ? (d.episodeWaitAccept || 0) : d.shotWaitDeliver }}</div>
+            <div class="mk">{{ isEpisode ? '待验收' : '待交付' }}</div>
+          </div>
+          <div v-if="isEpisode" class="metric">
+            <div class="mv">{{ d.episodeRework || 0 }}</div>
+            <div class="mk">返工中</div>
           </div>
           <div class="metric">
-            <div class="mv">{{ d.shotRework }}</div>
-            <div class="mk">返工中</div>
+            <div class="mv">{{ isEpisode ? (d.episodeWaitDeliver || 0) : d.shotRework }}</div>
+            <div class="mk">{{ isEpisode ? '待交付' : '返工中' }}</div>
           </div>
         </div>
         <div v-if="d.status === 'WAIT_ACCEPT' && d.hoursToAutoAccept != null" class="auto-tip">
@@ -101,16 +110,83 @@
             </template>
             <div class="unit-body">
               <div class="u-row">
-                <span>{{ u.shotCount }} 镜</span>
-                <span>通过 {{ u.shotPassed ?? 0 }} · 待交付 {{ u.shotWaitDeliver ?? 0 }} · 待验收 {{ u.shotWaitAccept ?? 0 }}</span>
+                <span v-if="isEpisode">
+                  <template v-if="u.version">已交 v{{ u.version }} · 共 {{ u.versionCount || u.version }} 版</template>
+                  <template v-else>尚未交付</template>
+                </span>
+                <span v-else>{{ u.shotCount }} 镜</span>
+                <span v-if="!isEpisode">通过 {{ u.shotPassed ?? 0 }} · 待交付 {{ u.shotWaitDeliver ?? 0 }} · 待验收 {{ u.shotWaitAccept ?? 0 }}</span>
+                <span v-else>{{ money(u.amount) }}</span>
               </div>
               <div class="u-row">
-                <span class="red">{{ money(u.amount) }}</span>
+                <span class="red" v-if="!isEpisode">{{ money(u.amount) }}</span>
                 <span v-if="u.reworkUsed != null">已返工 {{ u.reworkUsed }}/{{ d.reworkLimit ?? '-' }} 次</span>
               </div>
               <div v-if="u.deadline" class="u-row dim">单元交期：{{ datetime(u.deadline) }}</div>
 
-              <div v-if="unitShots(u.id).length" class="shots">
+              <!-- ===== DEMA2：按集成片 · 整集交付 ===== -->
+              <div v-if="isEpisode" class="ep-panel">
+                <div v-if="u.videoUrl" class="ep-current">
+                  <video v-if="isVideoUrl(u.videoUrl)" :src="u.videoUrl" controls class="ep-video" />
+                  <a v-else :href="u.videoUrl" target="_blank" rel="noopener" class="ep-link">查看交付文件</a>
+                  <div class="ep-meta">
+                    <span>v{{ u.version }}</span>
+                    <span v-if="u.duration">{{ u.duration }} 秒</span>
+                    <span v-if="u.fileCount">{{ u.fileCount }} 个文件</span>
+                  </div>
+                  <div v-if="u.deliverRemark" class="ep-remark">备注：{{ u.deliverRemark }}</div>
+                </div>
+
+                <div v-if="u.rejectReason" class="ep-reject">
+                  驳回（{{ u.rejectType || '需修改' }}）：{{ u.rejectReason }}
+                </div>
+
+                <div v-if="u.canDeliver" class="ep-upload">
+                  <div class="dp-title">{{ u.status === 'REWORKING' ? '整集重交' : '整集交付' }}</div>
+                  <div class="pkg-tip">上传整集成片（mp4/mov），可附备注；通过后本集金额立即结算。</div>
+                  <van-uploader
+                    v-model="epFiles[u.id]"
+                    accept="video/mp4,video/quicktime,.mp4,.mov"
+                    :max-count="1"
+                    :disabled="epForm[u.id]?.uploading"
+                    :after-read="(f) => onEpisodeFile(u, f)"
+                  >
+                    <van-button size="small" type="primary" plain round icon="upgrade">
+                      选择整集成片
+                    </van-button>
+                  </van-uploader>
+                  <div v-if="epForm[u.id]?.uploading" class="pkg-tip">正在上传整集成片…</div>
+                  <div v-if="epForm[u.id]?.videoUrl" class="ep-picked">
+                    已上传：{{ epForm[u.id].fileName || '成片' }}
+                    <span v-if="epForm[u.id].duration"> · {{ epForm[u.id].duration }} 秒</span>
+                  </div>
+                  <van-field
+                    v-model="epForm[u.id].remark"
+                    label="备注"
+                    type="textarea"
+                    rows="2"
+                    autosize
+                    maxlength="200"
+                    show-word-limit
+                    placeholder="整集说明 / 本次修改点（选填）"
+                    class="dp-field"
+                  />
+                  <van-button
+                    type="primary"
+                    block
+                    round
+                    size="small"
+                    class="dp-btn"
+                    :loading="epForm[u.id]?.submitting"
+                    :disabled="!epForm[u.id]?.videoUrl"
+                    @click="onEpisodeDeliver(u)"
+                  >
+                    提交第 {{ u.episodeNo || u.seq }} 集交付
+                  </van-button>
+                </div>
+              </div>
+
+              <div v-if="!isEpisode && unitShots(u.id).length" class="shots">
                 <div v-for="s in unitShots(u.id)" :key="s.id" class="shot-row">
                   <span class="s-no">{{ s.shotNo }}（{{ s.shotLevel }} 级）</span>
                   <span class="s-status" :class="{ bad: s.status === 'REWORK' }">{{ s.statusDesc || s.status }}</span>
@@ -155,7 +231,7 @@
                 </van-collapse>
               </div>
 
-              <div v-if="u.canDeliver" class="pkg-panel">
+              <div v-if="u.canDeliver && !isEpisode" class="pkg-panel">
                 <div class="dp-title">整包交付（推荐）</div>
                 <div class="pkg-tip">
                   把本单元所有素材打成一个 ZIP，根目录放交接清单 manifest.csv（镜头号,文件名,用途,时长）。
@@ -187,7 +263,7 @@
                 </div>
               </div>
 
-              <div v-if="u.canDeliver && deliverShots(u.id).length" class="deliver-panel">
+              <div v-if="u.canDeliver && !isEpisode && deliverShots(u.id).length" class="deliver-panel">
                 <div class="dp-title">
                   逐镜链接（兜底）
                   <span v-if="hasRework(u.id)" class="dp-badge">含返工重交 {{ reworkCount(u.id) }} 镜</span>
@@ -291,7 +367,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { showConfirmDialog, showToast } from 'vant'
-import { getOrderDetail, confirmOrder, deliverOrder, uploadDeliverPackage, getReworkOverview } from '@/features/order/api'
+import { getOrderDetail, confirmOrder, deliverOrder, uploadDeliverPackage, getReworkOverview, uploadEpisodeFile, deliverEpisode } from '@/features/order/api'
 import { getReviewPanel } from '@/features/review/api'
 import EmployerCreditCard from '@/features/review/components/employer-credit-card.vue'
 import ReviewDialog from '@/features/review/components/review-dialog.vue'
@@ -336,6 +412,78 @@ function onReviewed(panel) {
 
 const units = computed(() => d.value?.units || [])
 const timeline = computed(() => d.value?.timeline || [])
+
+/** DEMA2：按集成片 → 交付页切成「整集上传 + 备注」，不出现镜头清单与整包 ZIP */
+const isEpisode = computed(() => d.value?.outsourceMode === 'EPISODE')
+
+function isVideoUrl(url) {
+  return /\.(mp4|mov)(\?|$)/i.test(url || '')
+}
+
+/* ============ 按集成片：整集交付 ============ */
+
+const epFiles = reactive({})
+const epForm = reactive({})
+
+function ensureEpForm(unitId) {
+  if (!epForm[unitId]) {
+    epForm[unitId] = { videoUrl: '', fileName: '', duration: null, remark: '', uploading: false, submitting: false }
+  }
+  return epForm[unitId]
+}
+
+/** 上传整集成片：后端落交付素材并解析时长，返回地址后暂存，点提交才真正交付 */
+async function onEpisodeFile(unit, fileObj) {
+  const form = ensureEpForm(unit.id)
+  const raw = fileObj?.file
+  if (!raw) {
+    epFiles[unit.id] = []
+    return
+  }
+  if (!/\.(mp4|mov)$/i.test(raw.name || '')) {
+    showToast('整集成片只支持 mp4 / mov')
+    epFiles[unit.id] = []
+    return
+  }
+  form.uploading = true
+  try {
+    const res = await uploadEpisodeFile(props.orderId, unit.id, raw, 'video')
+    form.videoUrl = res.url
+    form.fileName = res.fileName
+    form.duration = res.duration
+    showToast('成片已上传，填写备注后可提交交付')
+  } catch (e) {
+    // 拦截器已提示（格式/体积/登录过期等）
+    epFiles[unit.id] = []
+  } finally {
+    form.uploading = false
+  }
+}
+
+async function onEpisodeDeliver(unit) {
+  const form = ensureEpForm(unit.id)
+  if (!form.videoUrl || form.submitting) return
+  form.submitting = true
+  try {
+    await deliverEpisode(props.orderId, {
+      unitId: unit.id,
+      // DEMA3-D4：带上该集当前版本号，幂等键随版本变化，驳回后重交不会被 60 秒窗口拦 40901
+      version: unit.version || 0,
+      videoUrl: form.videoUrl,
+      duration: form.duration || null,
+      remark: form.remark?.trim() || null
+    })
+    showToast('整集交付已提交，等待按集验收')
+    epFiles[unit.id] = []
+    epForm[unit.id] = { videoUrl: '', fileName: '', duration: null, remark: '', uploading: false, submitting: false }
+    await load()
+    emit('changed')
+  } catch (e) {
+    // 拦截器已提示
+  } finally {
+    form.submitting = false
+  }
+}
 
 /* ============ 提交交付（含返工重交） ============ */
 
@@ -670,6 +818,12 @@ onMounted(load)
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
 
+  /* DEMA3-D3：按集成片多一个「返工中」，5 列铺满一行 */
+  &.ep {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+  }
+
   .metric {
     background: #faf9ff;
     border-radius: 8px;
@@ -797,11 +951,75 @@ onMounted(load)
     }
   }
 
-.pkg-panel {
+/* ---------- DEMA2：按集成片 · 整集交付 ---------- */
+
+.ep-panel {
   margin-top: 12px;
   border-top: 1px dashed #ebedf0;
   padding-top: 10px;
 
+  .ep-current {
+    .ep-video {
+      width: 100%;
+      height: 168px;
+      border-radius: 8px;
+      background: #000;
+      object-fit: contain;
+    }
+
+    .ep-link {
+      display: inline-block;
+      font-size: 12px;
+      color: #6a5cff;
+    }
+
+    .ep-meta {
+      display: flex;
+      gap: 10px;
+      font-size: 11px;
+      color: #969799;
+      margin-top: 6px;
+    }
+
+    .ep-remark {
+      font-size: 11.5px;
+      color: #646566;
+      margin-top: 4px;
+      line-height: 1.6;
+    }
+  }
+
+  .ep-reject {
+    margin-top: 8px;
+    background: #fff7f7;
+    border: 0.5px solid #ffe0e0;
+    border-radius: 6px;
+    padding: 7px 9px;
+    font-size: 11.5px;
+    color: #ee0a24;
+    line-height: 1.6;
+  }
+
+  .ep-upload {
+    margin-top: 10px;
+
+    .pkg-tip {
+      margin: 6px 0;
+    }
+
+    .ep-picked {
+      font-size: 11.5px;
+      color: #07c160;
+      margin: 6px 0;
+      word-break: break-all;
+    }
+  }
+}
+
+.pkg-panel {
+  margin-top: 12px;
+  border-top: 1px dashed #ebedf0;
+  padding-top: 10px;
   .dp-title {
     font-size: 12.5px;
     font-weight: 600;
