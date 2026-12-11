@@ -255,7 +255,7 @@
                 <template #label>
                   <FieldLabel text="素材单位" tip="按什么计量报价：镜头 / 张 / 条。接单方按这个单位报单价" />
                 </template>
-                <el-radio-group v-model="form.materialUnit" @change="recalc">
+                <el-radio-group v-model="form.materialUnit" @change="onMaterialUnitChange">
                   <el-radio-button v-for="u in options.materialUnits" :key="u.code" :value="u.code">
                     {{ u.name }}
                   </el-radio-button>
@@ -275,13 +275,13 @@
 
           <el-divider content-position="left">
             <FieldLabel
-              :text="`A/B/C 分级配比（可选）`"
-              :tip="`按素材难度分三档（A 关键/精细、B 常规、C 简单过场）。填了才能算参考预算，不填按素材总数报价`"
+              :text="abcTitle"
+              :tip="abcTip"
             />
           </el-divider>
 
           <el-row :gutter="12">
-            <el-col v-for="lv in SHOT_LEVELS" :key="lv.key" :xs="24" :sm="8">
+            <el-col v-for="lv in levelDefs" :key="lv.key" :xs="24" :sm="8">
               <div class="level-box">
                 <div class="lv-head">
                   <b>{{ lv.label }}</b>
@@ -326,7 +326,7 @@
             </template>
             <el-radio-group v-model="form.acceptGranularity">
               <el-radio v-for="g in granularityOptions" :key="g.code" :value="g.code" :label="g.code">
-                {{ g.name }}
+                {{ granLabel(g) }}
               </el-radio>
             </el-radio-group>
             <div class="hint">{{ granularityHint }}</div>
@@ -881,6 +881,55 @@ const shotTotal = computed(() => (isEpisodeMode.value ? shotRatioTotal.value : n
 /** 成片总时长（秒 / 分钟），按集成片模式展示 */
 const totalSeconds = computed(() => num(form.episodeCount) * num(form.episodeDuration))
 const totalMinutes = computed(() => (totalSeconds.value / 60).toFixed(1))
+
+/** A/B/C 标题与说明：镜头=镜头配比；图片=图片质量分级；视频=条数分级 */
+const abcTitle = computed(() => {
+  const u = form.materialUnit
+  return u === 'IMAGE' ? 'A/B/C 图片质量分级（可选）'
+    : u === 'VIDEO' ? 'A/B/C 视频条数分级（可选）'
+    : 'A/B/C 镜头配比（可选）'
+})
+const abcTip = computed(() => {
+  const u = form.materialUnit
+  if (u === 'IMAGE') return '按图片质量分三档：A 精修/关键图、B 常规图、C 简单图。填了才能算参考预算，不填按素材总数报价'
+  if (u === 'VIDEO') return '按视频条数分三档：A 重点镜头、B 常规、C 过渡/空镜。填了才能算参考预算，不填按素材总数报价'
+  return '按镜头难度分三档：A 关键情绪/特写、B 常规叙事、C 过场空镜。填了才能算参考预算，不填按素材总数报价'
+})
+/** 三档的展示文案随素材单位变化（A/B/C 的含义不同） */
+const levelDefs = computed(() => {
+  const u = form.materialUnit
+  if (u === 'IMAGE') {
+    return [
+      { key: 'shotA', priceKey: 'priceA', label: 'A 级', desc: '精修 / 关键图' },
+      { key: 'shotB', priceKey: 'priceB', label: 'B 级', desc: '常规图' },
+      { key: 'shotC', priceKey: 'priceC', label: 'C 级', desc: '简单图' }
+    ]
+  }
+  if (u === 'VIDEO') {
+    return [
+      { key: 'shotA', priceKey: 'priceA', label: 'A 级', desc: '重点镜头' },
+      { key: 'shotB', priceKey: 'priceB', label: 'B 级', desc: '常规' },
+      { key: 'shotC', priceKey: 'priceC', label: 'C 级', desc: '过渡 / 空镜' }
+    ]
+  }
+  return SHOT_LEVELS
+})
+/** 验收粒度展示名：图片=按张（一张一单元）、视频=按条（一条一单元），镜头=按区间 */
+function granLabel(g) {
+  if (g.code === 'RANGE' && form.materialUnit === 'IMAGE') return '按张（一张一单元）'
+  if (g.code === 'RANGE' && form.materialUnit === 'VIDEO') return '按条（一条一单元）'
+  return g.name
+}
+/** 素材单位切换：图片/视频默认「一张/一条一单元」（RANGE + 1），镜头默认 50 镜一结 */
+function onMaterialUnitChange() {
+  if (form.materialUnit === 'IMAGE' || form.materialUnit === 'VIDEO') {
+    form.acceptGranularity = 'RANGE'
+    form.rangeSize = 1
+  } else if (form.rangeSize === 1) {
+    form.rangeSize = 50
+  }
+  recalc()
+}
 
 /** 素材单位的中文名，用于「共 200 镜」这类文案 */
 const materialUnitName = computed(() => {
