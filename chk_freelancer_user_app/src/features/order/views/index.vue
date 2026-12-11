@@ -54,7 +54,7 @@
               <ul>
                 <li>48 小时内确认接单，超时订单自动取消</li>
                 <li>按粒度交付（整批 / 按集 / 按区间）</li>
-                <li>驳回后只重做被标记的镜头</li>
+                <li>驳回后只重做被标记的素材</li>
                 <li>单元全过即解冻该段资金</li>
               </ul>
             </div>
@@ -79,13 +79,13 @@
 
             <div class="oc-progress">
               <div class="op-head">
-                <span>镜头进度</span>
+                <span>{{ o.acceptGranularity === 'EPISODE' ? '集进度' : (o.progressTitle || ctProgressTitle(o)) }}</span>
                 <b>{{ o.shotPassed ?? 0 }}<em>/{{ o.shotTotal ?? 0 }}</em></b>
               </div>
               <div class="op-bar">
                 <i :style="{ width: progressOf(o) + '%' }"></i>
               </div>
-              <div v-if="o.shotWaitDeliver" class="op-wait">{{ o.shotWaitDeliver }} 镜待交付</div>
+              <div v-if="o.shotWaitDeliver" class="op-wait">{{ o.shotWaitDeliver }} {{ o.contentUnit || ctUnit(o) }}待交付</div>
             </div>
 
             <div v-if="o.pendingTodo" class="oc-todo" :class="{ done: isDone(o) }">
@@ -133,6 +133,7 @@ import MyApplies from '@/features/apply/views/my-applies.vue'
 import ReviewDialog from '@/features/review/components/review-dialog.vue'
 import { getOrderPage } from '@/features/order/api'
 import { money } from '@/shared/format'
+import { progressTitle as ctProgressTitle, contentUnit as ctUnit } from '@/features/demand/contentType'
 
 /* ============ CR5：订单完成后评价雇主 ============ */
 

@@ -16,7 +16,7 @@
             :type="isEpisode ? 'warning' : 'info'"
             style="margin-left: 8px"
           >
-            {{ isEpisode ? '按集成片 · 按集验收' : '按素材 · 逐镜验收' }}
+            {{ isEpisode ? '按集成片 · 按集验收' : `按素材 · 按${ct.label}验收` }}
           </el-tag>
         </div>
       </div>
@@ -80,7 +80,7 @@
         <div class="progress-meta" v-else>
           通过 <b class="ok">{{ panel.passed }}</b> · 需修改 <b class="danger">{{ panel.rework }}</b> ·
           待验收 <b>{{ panel.waitAccept }}</b> · 待交付 <b class="muted">{{ panel.deliverable }}</b>
-          （共 {{ panel.total }} {{ panel.materialUnitDesc === '张' ? '张' : panel.materialUnitDesc === '条' ? '条' : '镜' }}）
+          （共 {{ panel.total }} {{ unit }}）
         </div>
       </div>
       <div class="progress-right">
@@ -217,11 +217,11 @@
     </el-row>
 
     <el-row :gutter="12" v-if="!isEpisode">
-      <!-- 镜头网格 -->
+      <!-- 素材网格（DEMA13：按内容类型叫图片 / 视频 / 镜头 / 文案，不再写死「镜头」） -->
       <el-col :span="15">
         <div class="page-card">
           <div class="card-head">
-            <span class="card-title">镜头（{{ panel.shots?.length || 0 }}）</span>
+            <span class="card-title">{{ ct.label }}（{{ panel.shots?.length || 0 }}）</span>
             <div class="batch">
               <el-tag size="small" :type="panel.locked ? 'danger' : 'info'" effect="plain">
                 免费返工 {{ panel.reworkUsed }}/{{ panel.reworkLimit }}
@@ -263,7 +263,7 @@
               </div>
               <div class="no mono">{{ s.shotNo }}</div>
             </div>
-            <el-empty v-if="!panel.shots?.length" description="该单元还没有镜头" />
+            <el-empty v-if="!panel.shots?.length" :description="`该单元还没有${ct.label}`" />
           </div>
         </div>
       </el-col>
@@ -353,7 +353,7 @@
           </el-button>
         </div>
 
-        <el-empty v-else description="选择左侧镜头查看详情" />
+        <el-empty v-else :description="`选择左侧${ct.label}查看详情`" />
       </el-col>
     </el-row>
 
@@ -361,11 +361,11 @@
     <div class="page-card mt12" v-if="reworkRecords.length">
       <div class="card-head">
         <span class="card-title">返工记录（{{ reworkRecords.length }} 轮）</span>
-        <span class="dim">按轮次留痕：谁驳回、哪几镜、什么意见</span>
+        <span class="dim">按轮次留痕：谁驳回、哪几条、什么意见</span>
       </div>
       <el-table :data="reworkRecords" size="small" border>
         <el-table-column prop="roundNo" label="轮次" width="72" align="center" />
-        <el-table-column label="镜头" min-width="170">
+        <el-table-column :label="ct.label" min-width="170">
           <template #default="{ row }">
             <span v-if="row.shotNos && row.shotNos.length">{{ row.shotNos.join('、') }}</span>
             <span v-else class="dim">—</span>
@@ -527,11 +527,11 @@
       <div class="decision-options">
         <div class="opt" @click="doDecision('PAID')">
           <div class="opt-title">付费返工</div>
-          <div class="opt-desc">按该单元镜头单价 50% 计费，解锁一轮继续改</div>
+          <div class="opt-desc">按该单元{{ unit }}单价 50% 计费，解锁一轮继续改</div>
         </div>
         <div class="opt" @click="doDecision('ACCEPT')">
           <div class="opt-title">接受当前交付</div>
-          <div class="opt-desc">剩余镜头全部置为通过，本段立即结算</div>
+          <div class="opt-desc">剩余{{ ct.label }}全部置为通过，本段立即结算</div>
         </div>
       </div>
     </el-dialog>
@@ -546,6 +546,7 @@ import { Unlock } from '@element-plus/icons-vue'
 import { getPanel, acceptShot, batchAccept, acceptEpisode, reworkDecision, extendAutoAccept, getDeliverPackage, downloadDeliverPackage, getShotVersions, compareShotVersions, getReworkRecords } from '@/features/accept/api'
 import { getOrderPage } from '@/features/order/api'
 import { money, countdown, unitStatusType, shotStatusType } from '@/utils/format'
+import { contentTypeInfo, contentUnit } from '@/features/demand/contentType'
 
 const route = useRoute()
 const router = useRouter()
@@ -680,6 +681,10 @@ const settledDisabled = computed(() =>
 
 /** DEMA2：按集成片 → 页面切成「集清单 + 整集成片」，不渲染镜头网格 */
 const isEpisode = computed(() => panel.value.outsourceMode === 'EPISODE')
+
+/** DEMA13：内容类型与量词（图片 张 / 视频 条 / 镜头 镜 / 文案 篇），后端随验收面板下发 */
+const ct = computed(() => contentTypeInfo(panel.value || {}))
+const unit = computed(() => panel.value?.contentUnit || contentUnit(panel.value || {}))
 
 /** 当前选中的那一集（面板返回整单集清单，当前集由 unitId 定位） */
 const currentEpisode = computed(() => {
@@ -828,8 +833,8 @@ async function batchAll(pass) {
   const action = pass ? '通过' : '驳回'
   await ElMessageBox.confirm(
     pass
-      ? '将本段所有待验收镜头置为通过，确定？'
-      : '将本段所有待验收镜头置为需修改，会占用 1 次返工，确定？',
+      ? `将本段所有待验收${ct.value.label}置为通过，确定？`
+      : `将本段所有待验收${ct.value.label}置为需修改，会占用 1 次返工，确定？`,
     `全部${action}`,
     { type: pass ? 'info' : 'warning' }
   )

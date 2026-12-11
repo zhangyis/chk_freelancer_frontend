@@ -53,6 +53,8 @@
                   {{ row.outsourceModeDesc || '按素材' }}
                 </el-tag>
                 <el-tag size="small" effect="plain">{{ row.deliverTypeDesc }}</el-tag>
+                <!-- DEMA13：内容类型标签（图片 / 视频 / 镜头 / 文案） -->
+                <el-tag size="small" effect="plain" type="success">{{ ctOf(row).label }}</el-tag>
                 <span>{{ row.theme || '—' }} · {{ row.style || '不限画风' }}</span>
               </div>
             </div>
@@ -66,7 +68,7 @@
               <div class="tiny">一集一结算</div>
             </template>
             <template v-else>
-              <div>{{ row.materialTotal || row.shotTotal }} {{ unitSuffix(row.materialUnit) }}</div>
+              <div>{{ row.materialTotal || row.shotTotal }} {{ row.contentUnit || ctOf(row).unit }}</div>
               <div class="tiny">A{{ row.shotA }} / B{{ row.shotB }} / C{{ row.shotC }}</div>
             </template>
           </template>
@@ -160,6 +162,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
 import { getDemandPage, closeDemand, copyDemand, deleteDemand, getOptions, getApplyStat, replicateDemand } from '@/features/demand/api'
 import { money, demandStatusType } from '@/utils/format'
+import { contentTypeInfo, contentUnit } from '@/features/demand/contentType'
 
 const router = useRouter()
 const route = useRoute()
@@ -179,9 +182,14 @@ const query = reactive({
   keyword: ''
 })
 
-/** 素材单位后缀（DEMA1）：镜头 / 张 / 条，未配置按镜头兜底 */
+/** 素材单位后缀（DEMA1）：镜头 / 张 / 条，未配置按镜头兜底 —— DEMA13 起量词统一走内容类型 */
 function unitSuffix(code) {
   return { SHOT: '镜', IMAGE: '张', VIDEO: '条' }[code] || '镜'
+}
+
+/** DEMA13：内容类型（图片/视频/镜头/文案），后端下发优先，缺字段按同一规则兜底 */
+function ctOf(row) {
+  return { ...contentTypeInfo(row), unit: row.contentUnit || contentUnit(row) }
 }
 
 function moreActions(row) {  const actions = []
@@ -203,7 +211,7 @@ async function replicate(row) {
   let suffix = '（复刻）'
   try {
     const { value } = await ElMessageBox.prompt(
-      `将复制「${row.title}」的全部字段（含镜头配比、验收粒度、交付要求、一致性基准）新开一张草稿；草稿不会直接发布，可改完再发。`,
+      `将复制「${row.title}」的全部字段（含分级配比、验收粒度、交付要求、一致性基准）新开一张草稿；草稿不会直接发布，可改完再发。`,
       '一键复刻发布',
       {
         confirmButtonText: '生成草稿',

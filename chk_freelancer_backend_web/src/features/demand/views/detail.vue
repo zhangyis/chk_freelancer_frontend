@@ -25,6 +25,9 @@
               {{ detail.statusDesc || detail.status || '-' }}
             </el-tag>
           </el-descriptions-item>
+          <el-descriptions-item label="内容类型">
+            <el-tag type="success" effect="plain">{{ detail.contentTypeDesc || ct.label }}</el-tag>
+          </el-descriptions-item>
           <el-descriptions-item label="题材">{{ detail.theme || '-' }}{{ detail.themeGroup ? ' / ' + detail.themeGroup : '' }}</el-descriptions-item>
           <el-descriptions-item label="目标平台">{{ detail.targetPlatform || '-' }}</el-descriptions-item>
           <el-descriptions-item label="参考剧目">{{ detail.referenceDrama || '-' }}</el-descriptions-item>
@@ -35,11 +38,11 @@
       </div>
 
       <div class="page-card">
-        <div class="sec-title">预算与镜头配比</div>
+        <div class="sec-title">预算与{{ ct.label }}配比</div>
         <el-descriptions :column="4" border class="mb">
           <el-descriptions-item label="预算区间">{{ money(detail.budgetMin) }} ~ {{ money(detail.budgetMax) }}</el-descriptions-item>
-          <el-descriptions-item label="镜头总数">{{ detail.shotTotal ?? '-' }}</el-descriptions-item>
-          <el-descriptions-item label="A/B/C 镜">{{ detail.shotA ?? '-' }} / {{ detail.shotB ?? '-' }} / {{ detail.shotC ?? '-' }}</el-descriptions-item>
+          <el-descriptions-item :label="`${ct.label}总数`">{{ detail.materialTotal || detail.shotTotal || '-' }} {{ unit }}</el-descriptions-item>
+          <el-descriptions-item :label="`A/B/C ${unit}`">{{ detail.shotA ?? '-' }} / {{ detail.shotB ?? '-' }} / {{ detail.shotC ?? '-' }}</el-descriptions-item>
           <el-descriptions-item label="角色数">{{ detail.characterCount ?? '-' }}</el-descriptions-item>
           <el-descriptions-item label="验收粒度">{{ detail.acceptGranularity || '-' }}</el-descriptions-item>
           <el-descriptions-item label="打包规模">{{ detail.rangeSize ?? '-' }}</el-descriptions-item>
@@ -48,7 +51,7 @@
         </el-descriptions>
 
         <el-table :data="detail.shotPlans || []" border size="small" class="mb">
-          <el-table-column prop="shotLevel" label="镜头级别" width="100" />
+          <el-table-column prop="shotLevel" :label="`${ct.label}级别`" width="100" />
           <el-table-column prop="quantity" label="数量" width="90" />
           <el-table-column label="参考单价" min-width="120">
             <template #default="{ row }">{{ money(row.refPrice) }}</template>
@@ -104,15 +107,20 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { demandDetail, auditDemand, DEMAND_STATUS_TAG, DELIVER_TYPE_LABEL } from '../api'
 import { money } from '@/utils/format'
+import { contentTypeInfo } from '@/features/demand/contentType'
 
 const route = useRoute()
 const router = useRouter()
 const detail = ref({})
+
+/** DEMA13：内容类型与量词（图片 张 / 视频 条 / 镜头 镜 / 文案 篇） */
+const ct = computed(() => contentTypeInfo(detail.value || {}))
+const unit = computed(() => detail.value?.contentUnit || ct.value.unit)
 const missed = ref(false)
 const acting = ref(false)
 

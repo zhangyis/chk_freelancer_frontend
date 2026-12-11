@@ -33,13 +33,16 @@
           <div class="card-title">项目信息</div>
           <el-descriptions :column="3" border size="small">
             <el-descriptions-item label="环节">{{ detail.deliverTypeDesc }}</el-descriptions-item>
+            <el-descriptions-item label="内容类型">
+              <el-tag size="small" effect="plain" type="success">{{ ct.label }}</el-tag>
+            </el-descriptions-item>
             <el-descriptions-item label="外包模式">
               <el-tag size="small" effect="plain" :type="detail.outsourceMode === 'EPISODE' ? 'warning' : 'info'">
                 {{ detail.outsourceModeDesc || '按素材' }}
               </el-tag>
             </el-descriptions-item>
             <el-descriptions-item v-if="detail.outsourceMode === 'MATERIAL'" label="素材">
-              {{ detail.materialTotal || detail.shotTotal }} {{ unitSuffix(detail.materialUnit) }}（{{ detail.materialUnitDesc || '镜头' }}）
+              {{ detail.materialTotal || detail.shotTotal }} {{ unit }}（{{ ct.label }}）
             </el-descriptions-item>
             <el-descriptions-item label="题材">{{ detail.themeGroup }} / {{ detail.theme || '—' }}</el-descriptions-item>
             <el-descriptions-item label="画风">{{ detail.style || '—' }}</el-descriptions-item>
@@ -61,7 +64,7 @@
         </div>
 
         <div class="page-card mb14">
-          <div class="card-title">{{ detail.outsourceMode === 'EPISODE' ? '交付单元（按集）' : '镜头配比' }}</div>
+          <div class="card-title">{{ detail.outsourceMode === 'EPISODE' ? '交付单元（按集）' : `${ct.label}配比` }}</div>
           <el-alert
             v-if="detail.outsourceMode === 'EPISODE'"
             type="info"
@@ -71,7 +74,7 @@
           >
             <template #title>
               按集成片：共 {{ detail.episodeCount || '—' }} 集 × {{ detail.episodeDuration || '—' }} 秒，
-              验收粒度固定「按集」，一集一结算；该模式不填镜头配比。
+              验收粒度固定「按集」，一集一结算；该模式不填素材配比。
             </template>
           </el-alert>
           <el-table v-else :data="detail.shotPlans || []" size="small">
@@ -96,7 +99,7 @@
               合计 <b>{{ detail.episodeCount || 0 }}</b> 个交付单元（按集验收）
             </template>
             <template v-else>
-              合计 <b>{{ detail.materialTotal || detail.shotTotal }}</b> {{ unitSuffix(detail.materialUnit) }}
+              合计 <b>{{ detail.materialTotal || detail.shotTotal }}</b> {{ unit }}
               （A{{ detail.shotA }} / B{{ detail.shotB }} / C{{ detail.shotC }}）
             </template>
           </div>
@@ -215,7 +218,7 @@
           <el-descriptions :column="2" border size="small">
             <el-descriptions-item label="验收粒度">
               {{ detail.acceptGranularityDesc }}
-              <span v-if="detail.acceptGranularity === 'RANGE'">（每 {{ detail.rangeSize }} 镜一段）</span>
+              <span v-if="detail.acceptGranularity === 'RANGE'">（每 {{ detail.rangeSize }} {{ unit }}一段）</span>
             </el-descriptions-item>
             <el-descriptions-item label="免费返工">{{ detail.reworkLimit }} 次</el-descriptions-item>
             <el-descriptions-item label="交付清单" :span="2">{{ detail.deliverList || '—' }}</el-descriptions-item>
@@ -313,16 +316,21 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getDemandDetail, getMatchCreators, inviteCreators, getDemandInvites } from '@/features/demand/api'
 import { money, datetime, demandStatusType } from '@/utils/format'
+import { contentTypeInfo, contentUnit } from '@/features/demand/contentType'
 
 const route = useRoute()
 const router = useRouter()
 const loading = ref(false)
 const detail = ref({})
 
-/** 素材单位后缀（DEMA1）：镜头 / 张 / 条，未配置按镜头兜底 */
+/** 素材单位后缀（DEMA1）：镜头 / 张 / 条，未配置按镜头兜底 —— DEMA13 起量词统一走内容类型 */
 function unitSuffix(code) {
   return { SHOT: '镜', IMAGE: '张', VIDEO: '条' }[code] || '镜'
 }
+
+/** DEMA13：内容类型（图片/视频/镜头/文案）与量词（张/条/镜/篇） */
+const ct = computed(() => contentTypeInfo(detail.value || {}))
+const unit = computed(() => detail.value?.contentUnit || contentUnit(detail.value || {}))
 
 /* ==================== OPT1：匹配创作者 + 定向邀约 ==================== */
 const matchList = ref([])

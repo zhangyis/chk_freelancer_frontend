@@ -28,7 +28,7 @@
           <span class="tag">验收粒度：{{ d.acceptGranularityDesc || d.acceptGranularity }}</span>
           <!-- DEMA2：按集成片 → 整集交付/按集验收；按素材 → 逐镜交付 -->
           <span class="tag" :class="{ mode: isEpisode }">
-            {{ isEpisode ? '按集成片 · 按集交付' : '按素材 · 逐镜交付' }}
+            {{ isEpisode ? '按集成片 · 按集交付' : `按素材 · 按${unit}交付` }}
           </span>
         </div>
         <div v-if="d.pendingTodo" class="d-todo">
@@ -48,12 +48,12 @@
       />
 
       <div class="card">
-        <div class="sec-title">{{ isEpisode ? '集进度' : '镜头进度' }}</div>
+        <div class="sec-title">{{ isEpisode ? '集进度' : progTitle }}</div>
         <van-progress :percentage="d.progressPercent || 0" stroke-width="6" class="prog" />
         <div class="metric-grid" :class="{ ep: isEpisode }">
           <div class="metric">
             <div class="mv">{{ isEpisode ? (d.episodeCount || 0) : d.shotTotal }}</div>
-            <div class="mk">{{ isEpisode ? '总集数' : '镜头总数' }}</div>
+            <div class="mk">{{ isEpisode ? '总集数' : `${ct.label}总数` }}</div>
           </div>
           <div class="metric">
             <div class="mv">{{ isEpisode ? (d.episodePassed || 0) : d.shotPassed }}</div>
@@ -242,7 +242,7 @@
                   <template v-if="u.version">已交 v{{ u.version }} · 共 {{ u.versionCount || u.version }} 版</template>
                   <template v-else>尚未交付</template>
                 </span>
-                <span v-else>{{ u.shotCount }} 镜</span>
+                <span v-else>{{ u.shotCount }} {{ unit }}</span>
                 <span v-if="!isEpisode">通过 {{ u.shotPassed ?? 0 }} · 待交付 {{ u.shotWaitDeliver ?? 0 }} · 待验收 {{ u.shotWaitAccept ?? 0 }}</span>
                 <span v-else>{{ money(u.amount) }}</span>
               </div>
@@ -330,7 +330,7 @@
 
               <div v-if="reworkMap[u.id] && reworkMap[u.id].reworkShotCount" class="rework-panel">
                 <div class="rw-title">
-                  被返工镜头（{{ reworkMap[u.id].reworkShotCount }} 个，只重交这些）
+                  被返工{{ ct.label }}（{{ reworkMap[u.id].reworkShotCount }} 个，只重交这些）
                   <span class="rw-limit">免费返工 {{ reworkMap[u.id].reworkUsed }}/{{ reworkMap[u.id].reworkLimit }}</span>
                 </div>
                 <div v-for="r in reworkMap[u.id].shots" :key="'rw' + r.shotId" class="rw-item">
@@ -350,7 +350,7 @@
                     </span>
                   </div>
                 </div>
-                <div class="rw-tip">提交时只交这些镜头，未驳回镜头保持已交付状态，不影响进度与结算。</div>
+                <div class="rw-tip">提交时只交这些{{ ct.label }}，未被驳回的保持已交付状态，不影响进度与结算。</div>
 
                 <van-collapse v-if="reworkMap[u.id].versions && reworkMap[u.id].versions.length" v-model="openVersions">
                   <van-collapse-item :name="'ver-' + u.id" :title="`本单元版本历史（${reworkMap[u.id].versions.length} 条）`">
@@ -366,8 +366,8 @@
               <div v-if="u.canDeliver && !isEpisode" class="pkg-panel">
                 <div class="dp-title">整包交付（推荐）</div>
                 <div class="pkg-tip">
-                  把本单元所有素材打成一个 ZIP，根目录放交接清单 manifest.csv（镜头号,文件名,用途,时长）。
-                  上传后后端自动解压并按清单校验（镜头数/命名/格式/大小），通过即提交交付。
+                  把本单元所有素材打成一个 ZIP，根目录放交接清单 manifest.csv（{{ ct.label }}号,文件名,用途,时长）。
+                  上传后后端自动解压并按清单校验（{{ ct.label }}数/命名/格式/大小），通过即提交交付。
                 </div>
                 <div class="pkg-actions">
                   <van-uploader
@@ -391,14 +391,14 @@
                   <div v-for="(p, i) in pkgProblems" :key="i" class="pp-item">· {{ p }}</div>
                 </div>
                 <div v-if="pkgOk" class="pkg-ok">
-                  已提交交付：{{ pkgOk.shotCount }} 镜 · {{ pkgOk.fileCount }} 个文件
+                  已提交交付：{{ pkgOk.shotCount }} {{ unit }} · {{ pkgOk.fileCount }} 个文件
                 </div>
               </div>
 
               <div v-if="u.canDeliver && !isEpisode && deliverShots(u.id).length" class="deliver-panel">
                 <div class="dp-title">
-                  逐镜链接（兜底）
-                  <span v-if="hasRework(u.id)" class="dp-badge">含返工重交 {{ reworkCount(u.id) }} 镜</span>
+                  逐个文件链接（兜底）
+                  <span v-if="hasRework(u.id)" class="dp-badge">含返工重交 {{ reworkCount(u.id) }} {{ unit }}</span>
                 </div>
                 <div v-for="s in deliverShots(u.id)" :key="'d' + s.id" class="dp-shot">
                   <div class="dp-head">
@@ -446,9 +446,9 @@
                   :disabled="deliveringUnit !== null"
                   @click="onDeliver(u)"
                 >
-                  提交本单元交付（{{ deliverShots(u.id).length }} 镜）
+                  提交本单元交付（{{ deliverShots(u.id).length }} {{ unit }}）
                 </van-button>
-                <div class="dp-tip">交付后单元与订单同步置「待验收」；镜头驳回后只需重交被标记的镜头。</div>
+                <div class="dp-tip">交付后单元与订单同步置「待验收」；{{ ct.label }}被驳回后只需重交被标记的那些。</div>
               </div>
             </div>
           </van-collapse-item>
@@ -504,6 +504,7 @@ import { getReviewPanel } from '@/features/review/api'
 import EmployerCreditCard from '@/features/review/components/employer-credit-card.vue'
 import ReviewDialog from '@/features/review/components/review-dialog.vue'
 import { money, datetime } from '@/shared/format'
+import { contentTypeInfo, contentUnit, progressTitle } from '@/features/demand/contentType'
 import ContractPanel from '@/features/contract/components/ContractPanel.vue'
 
 const props = defineProps({ orderId: { type: [Number, String], required: true } })
@@ -603,6 +604,15 @@ function onInlineUpload(u) {
   })
 }
 
+
+/**
+ * DEMA13：内容类型（图片/视频/镜头/文案）
+ * 后端随订单详情下发 contentType / contentUnit / progressTitle，缺字段时按同一规则兜底，
+ * 页面量词与进度标题统一从这里取，禁止再写死「镜」。
+ */
+const ct = computed(() => contentTypeInfo(d.value || {}))
+const unit = computed(() => d.value?.contentUnit || contentUnit(d.value || {}))
+const progTitle = computed(() => d.value?.progressTitle || progressTitle(d.value || {}))
 
 /**
  * DEMA2：按集成片 → 交付页切成「整集上传 + 备注」，不出现镜头清单与整包 ZIP
@@ -859,7 +869,7 @@ async function onUploadPackage(unit, fileObj) {
 /** 清单模板：CSV（BOM 防 Excel 中文乱码） */
 function downloadManifestTemplate() {
   const csv = [
-    '镜头号,文件名,用途,时长',
+    `${ct.value.label}号,文件名,用途,时长`,
     'SH-001,SH-001_preview.jpg,preview,',
     'SH-001,SH-001.mp4,video,15',
     'SH-002,SH-002_preview.png,preview,'
@@ -892,8 +902,10 @@ function statusFallback(status) {
 
 function unitName(u) {
   if (u.unitType === 'EPISODE') return `第 ${u.episodeNo} 集`
-  if (u.unitType === 'RANGE') return `${u.rangeFrom} – ${u.rangeTo} 区间`
-  return u.name || `单元 ${u.seq}`
+  // DEMA13：后端已按内容类型命名（第 1 张 / 第 1 条 / 第 1 镜 / 第 1 篇 / 第 1 区间 1-3 张），优先用
+  if (u.name) return u.name
+  if (u.unitType === 'RANGE') return `${u.rangeFrom} – ${u.rangeTo} ${unit.value}`
+  return `单元 ${u.seq}`
 }
 
 function unitShots(unitId) {

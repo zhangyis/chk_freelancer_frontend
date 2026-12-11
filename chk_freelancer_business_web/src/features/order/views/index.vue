@@ -59,6 +59,8 @@
                 >
                   {{ row.outsourceModeDesc || (row.outsourceMode === 'EPISODE' ? '按集成片' : '按素材') }}
                 </el-tag>
+                <!-- DEMA13：内容类型标签（图片 / 视频 / 镜头 / 文案） -->
+                <el-tag size="small" effect="plain" type="success">{{ ctOf(row).label }}</el-tag>
               </div>
             </div>
           </template>
@@ -80,7 +82,7 @@
                 :stroke-width="6"
                 :show-text="false"
               />
-              <span class="mono">{{ row.shotPassed }}/{{ row.shotTotal }}</span>
+              <span class="mono">{{ row.shotPassed }}/{{ row.shotTotal }} {{ row.contentUnit || ctOf(row).unit }}</span>
             </div>
           </template>
         </el-table-column>
@@ -133,6 +135,7 @@ import { useRoute } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import { getOrderPage, getOrderStat } from '@/features/order/api'
 import { money, orderStatusType } from '@/utils/format'
+import { contentTypeInfo, contentUnit } from '@/features/demand/contentType'
 
 const route = useRoute()
 const loading = ref(false)
@@ -165,6 +168,11 @@ function reload() {
 }
 
 onMounted(load)
+
+/** DEMA13：订单内容类型（图片/视频/镜头/文案），后端下发优先，缺字段按同一规则兜底 */
+function ctOf(row) {
+  return { ...contentTypeInfo(row), unit: row.contentUnit || contentUnit(row) }
+}
 </script>
 
 <style scoped lang="scss">

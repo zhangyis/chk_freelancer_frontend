@@ -17,7 +17,7 @@
             :type="isEpisode ? 'warning' : 'info'"
             style="margin-left: 8px"
           >
-            {{ isEpisode ? '按集成片 · 按集验收' : '按素材 · 逐镜验收' }}
+            {{ isEpisode ? '按集成片 · 按集验收' : `按素材 · 按${ct.label}验收` }}
           </el-tag>
           <span class="text-muted" style="margin-left: 8px">{{ detail.quantityLabel }}</span>
         </div>
@@ -30,7 +30,7 @@
           v-perm="'order.accept'"
           @click="$router.push(`/accept/${detail.id}`)"
         >
-          {{ isEpisode ? '按集验收' : '逐镜验收' }}
+          {{ isEpisode ? '按集验收' : ctAcceptLabel }}
         </el-button>
       </div>
     </div>
@@ -62,8 +62,8 @@
           <div class="card-title">交付单元</div>
           <el-table :data="detail.units || []" size="small">
             <el-table-column prop="name" label="单元" min-width="150" />
-            <!-- 按集成片：单元即集，不显示镜头数；按素材显示镜头通过数 -->
-            <el-table-column :label="isEpisode ? '集进度' : '镜头'" width="110">
+            <!-- 按集成片：单元即集，不显示数量；按素材按内容类型显示通过数 -->
+            <el-table-column :label="isEpisode ? '集进度' : ct.label" width="110">
               <template #default="{ row }">
                 <span v-if="isEpisode" class="mono">
                   {{ row.status === 'PASSED' || row.status === 'SETTLED' ? '已通过' : '待验收' }}
@@ -104,7 +104,7 @@
         </div>
 
         <div class="page-card mb14">
-          <div class="card-title">{{ isEpisode ? '集进度' : '镜头进度' }}</div>
+          <div class="card-title">{{ isEpisode ? '集进度' : progTitle }}</div>
           <el-progress :percentage="detail.progressPercent || 0" :stroke-width="14" text-inside />
           <div class="progress-meta" v-if="isEpisode">
             <span class="ok">已通过 {{ detail.episodePassed || 0 }} 集</span>
@@ -113,10 +113,10 @@
             <span>共 {{ detail.episodeCount || 0 }} 集</span>
           </div>
           <div class="progress-meta" v-else>
-            <span>已交付 {{ detail.shotDelivered }} 镜</span>
+            <span>已交付 {{ detail.shotDelivered }} {{ unit }}</span>
             <span class="ok">通过 {{ detail.shotPassed }}</span>
             <span class="danger">需修改 {{ detail.shotRework }}</span>
-            <span>共 {{ detail.shotTotal }} 镜</span>
+            <span>共 {{ detail.shotTotal }} {{ unit }}</span>
           </div>
         </div>
 
@@ -157,7 +157,7 @@
               {{ detail.outsourceModeDesc || '按素材' }}
             </el-descriptions-item>
             <el-descriptions-item label="量口径">
-              {{ detail.quantityLabel || ((detail.materialTotal || 0) + ' ' + (detail.materialUnitDesc || '镜')) }}
+              {{ detail.quantityLabel || ((detail.materialTotal || 0) + ' ' + unit) }}
             </el-descriptions-item>
             <el-descriptions-item label="色调要求" :span="3">{{ detail.snapshot.toneRequirement || '—' }}</el-descriptions-item>
             <el-descriptions-item label="交付清单" :span="3">{{ detail.snapshot.deliverList || '—' }}</el-descriptions-item>
@@ -269,6 +269,7 @@ import { getOrderDetail, cancelOrder as apiCancel, finishOrder, terminateOrder }
 import { extendAutoAccept } from '@/features/accept/api'
 import { openSession } from '@/features/im/api'
 import { money, date, datetime, countdown, orderStatusType, unitStatusType } from '@/utils/format'
+import { contentTypeInfo, contentUnit, progressTitle } from '@/features/demand/contentType'
 
 const route = useRoute()
 const router = useRouter()
@@ -277,6 +278,12 @@ const detail = ref({})
 
 /** DEMA2：按集成片 → 详情按「集」展示进度与验收口径（历史订单无该字段，按素材兜底） */
 const isEpisode = computed(() => detail.value.outsourceMode === 'EPISODE')
+
+/** DEMA13：内容类型决定页面量词与标题（图片 张 / 视频 条 / 镜头 镜 / 文案 篇） */
+const ct = computed(() => contentTypeInfo(detail.value || {}))
+const unit = computed(() => detail.value?.contentUnit || contentUnit(detail.value || {}))
+const progTitle = computed(() => detail.value?.progressTitle || progressTitle(detail.value || {}))
+const ctAcceptLabel = computed(() => `按${ct.value.label}验收`)
 
 /* 时间轴节点状态：done 绿 / current 蓝 / pending 灰 / error·canceled 红 / skipped 灰线 */
 function tlState(t) {
@@ -322,7 +329,7 @@ async function cancelOrder() {
 
 async function finishEarly() {
   const { value } = await ElMessageBox.prompt('提前结束会按已交付单元结算，剩余托管款退回。请填写原因：', '提前结束', {
-    inputPlaceholder: '例如：前 60 镜质量达标，项目提前收尾',
+    inputPlaceholder: '例如：前 60 个素材质量达标，项目提前收尾',
     inputValidator: (v) => (v && v.trim() ? true : '请填写原因')
   })
   const res = await finishOrder({ orderId: detail.value.id, reason: value, settleDone: true })

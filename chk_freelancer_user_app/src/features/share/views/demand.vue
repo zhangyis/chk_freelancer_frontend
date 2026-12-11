@@ -46,8 +46,8 @@
 
         <div class="hero-metrics">
           <div class="hm">
-            <b>{{ d.shotTotal || 0 }}</b>
-            <span>镜头总数</span>
+            <b>{{ d.materialTotal || d.shotTotal || 0 }} {{ unit }}</b>
+            <span>{{ ct.label }}总数</span>
           </div>
           <div class="hm">
             <b>{{ d.deliveryDays || 0 }}</b>
@@ -103,6 +103,7 @@ import { getDemandShare } from '@/features/share/api'
 import ShareSheet from '@/features/share/components/share-sheet.vue'
 import AppCta from '@/features/share/components/app-cta.vue'
 import { datetime, demandStatusText } from '@/shared/format'
+import { contentTypeInfo, contentUnit } from '@/features/demand/contentType'
 import { setShareMeta } from '@/shared/share'
 
 const route = useRoute()
@@ -113,6 +114,10 @@ const loading = ref(true)
 const error = ref(false)
 const errMsg = ref('需求不存在或已下架')
 const d = ref(null)
+
+/** DEMA13：内容类型与量词（图片 张 / 视频 条 / 镜头 镜 / 文案 篇） */
+const ct = computed(() => contentTypeInfo(d.value || {}))
+const unit = computed(() => d.value?.contentUnit || contentUnit(d.value || {}))
 const shareOpen = ref(false)
 
 const remainSeconds = computed(() => (d.value?.remainSeconds == null ? null : Number(d.value.remainSeconds)))

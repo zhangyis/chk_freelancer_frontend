@@ -29,7 +29,7 @@
     </div>
 
     <div v-else class="detail-body">
-      <!-- 头部摘要：一眼看清预算、镜头与交期 -->
+      <!-- 头部摘要：一眼看清预算、数量与交期 -->
       <section class="hero-card">
         <div class="hero-top">
           <span class="hero-status">{{ demandStatusText(d.status) }}</span>
@@ -39,6 +39,7 @@
         <h1 class="hero-title">{{ d.title }}</h1>
 
         <div class="hero-tags">
+          <span class="pill ct">{{ ct.label }}</span>
           <span class="pill brand">{{ deliverTypeText(d) }}</span>
           <span v-if="d.theme" class="pill">{{ d.theme }}</span>
           <span v-if="d.style" class="pill">{{ d.style }}</span>
@@ -53,8 +54,8 @@
 
         <div class="hero-metrics">
           <div class="hm">
-            <b>{{ d.shotTotal }}</b>
-            <span>镜头总数</span>
+            <b>{{ d.materialTotal || d.shotTotal }} {{ unit }}</b>
+            <span>{{ ct.label }}总数</span>
           </div>
           <div class="hm">
             <b>{{ d.deliveryDays }}</b>
@@ -84,21 +85,21 @@
 
       <section class="card">
         <div class="sec-head">
-          <span class="sec-title">镜头配比</span>
+          <span class="sec-title">{{ ct.label }}分级配比</span>
           <span class="sec-extra">A / B / C 三级</span>
         </div>
 
         <div class="shot-bars">
           <div class="sb">
-            <div class="sb-top"><span>A 级</span><b>{{ d.shotA }} 镜</b></div>
+            <div class="sb-top"><span>A 级</span><b>{{ d.shotA }} {{ unit }}</b></div>
             <div class="sb-bar"><i class="a" :style="{ width: shotPct(d.shotA) + '%' }"></i></div>
           </div>
           <div class="sb">
-            <div class="sb-top"><span>B 级</span><b>{{ d.shotB }} 镜</b></div>
+            <div class="sb-top"><span>B 级</span><b>{{ d.shotB }} {{ unit }}</b></div>
             <div class="sb-bar"><i class="b" :style="{ width: shotPct(d.shotB) + '%' }"></i></div>
           </div>
           <div class="sb">
-            <div class="sb-top"><span>C 级</span><b>{{ d.shotC }} 镜</b></div>
+            <div class="sb-top"><span>C 级</span><b>{{ d.shotC }} {{ unit }}</b></div>
             <div class="sb-bar"><i class="c" :style="{ width: shotPct(d.shotC) + '%' }"></i></div>
           </div>
         </div>
@@ -160,13 +161,13 @@
 
       <section v-if="shotPlans.length" class="card">
         <div class="sec-head">
-          <span class="sec-title">镜头参考价</span>
+          <span class="sec-title">{{ ct.label }}参考价</span>
           <span class="sec-extra">仅参考</span>
         </div>
 
         <div v-for="(p, i) in shotPlans" :key="i" class="plan-row">
-          <span class="plv">{{ p.shotLevel }} 级 · {{ p.quantity }} 镜</span>
-          <span class="plp">{{ priceShort(p.refPrice) }}/镜</span>
+          <span class="plv">{{ p.shotLevel }} 级 · {{ p.quantity }} {{ unit }}</span>
+          <span class="plp">{{ priceShort(p.refPrice) }}/{{ unit }}</span>
           <span class="pla">{{ priceShort(p.amount) }}</span>
         </div>
       </section>
@@ -209,6 +210,7 @@ import { ref, computed, onMounted } from 'vue'
 import { getDemandDetail } from '@/features/demand/api'
 import ShareSheet from '@/features/share/components/share-sheet.vue'
 import EmployerCreditCard from '@/features/review/components/employer-credit-card.vue'
+import { contentTypeInfo, contentUnit } from '@/features/demand/contentType'
 import {
   money, demandStatusText, deliverTypeText, granularityText
 } from '@/shared/format'
@@ -243,7 +245,11 @@ function priceShort(v) {
   return money(v).replace(/\.00$/, '')
 }
 
-/** 单级镜头占总数比例（视觉条，满值为最大一级） */
+/** DEMA13：内容类型（图片/视频/镜头/文案）—— 后端下发优先，缺字段按同一规则兜底 */
+const ct = computed(() => contentTypeInfo(d.value || {}))
+const unit = computed(() => d.value?.contentUnit || contentUnit(d.value || {}))
+
+/** 单级数量占总数比例（视觉条，满值为最大一级） */
 function shotPct(n) {
   const total = Number(d.value?.shotTotal) || 0
   if (!total) return 0

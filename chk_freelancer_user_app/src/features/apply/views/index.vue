@@ -26,7 +26,7 @@
             <template v-if="!isEpisode">
               <div v-for="it in refPrice.items || []" :key="it.shotLevel" class="ref-row">
                 <span class="rl">{{ it.shotLevel }} 级</span>
-                <span class="rq">{{ money(it.refPrice) }}/镜 × {{ it.quantity }} 镜</span>
+                <span class="rq">{{ money(it.refPrice) }}/{{ unit }} × {{ it.quantity }} {{ unit }}</span>
                 <span class="ra">{{ money(it.amount) }}</span>
               </div>
             </template>
@@ -44,13 +44,13 @@
             建议报价区间 {{ money(refPrice.suggestMin) }} – {{ money(refPrice.suggestMax) }}
           </div>
           <div v-if="!isEpisode && refPrice.historyUnitPrice" class="ref-sub">
-            你近期的成交均价 {{ money(refPrice.historyUnitPrice) }}/镜（已完成订单口径）
+            你近期的成交均价 {{ money(refPrice.historyUnitPrice) }}/{{ unit }}（已完成订单口径）
           </div>
           <div class="ref-note">参考价来自平台配置，仅供你评估工作量，不限制你的报价。</div>
         </div>
 
         <div class="card">
-          <div class="sec-title">{{ isEpisode ? '整集报价（每集单价 × 集数）' : '镜头报价（数量须与需求配比一致）' }}</div>
+          <div class="sec-title">{{ isEpisode ? '整集报价（每集单价 × 集数）' : `${ct.label}报价（数量须与需求配比一致）` }}</div>
           <!-- DEMA3-D2：按集成片没有镜头配比，报价按「每集单价 × 集数」计价 -->
           <div v-if="isEpisode" class="quote-row">
             <div class="qr-label">每集单价</div>
@@ -70,17 +70,17 @@
           </div>
           <template v-else>
             <div v-for="lv in levels" :key="lv.key" class="quote-row">
-              <div class="qr-label">{{ lv.key }} 级镜头</div>
+              <div class="qr-label">{{ lv.key }} 级{{ ct.label }}</div>
               <div class="qr-need">
-                需求 {{ demand[lv.countField] }} 镜
-                <span v-if="refOf(lv.key)" class="qr-ref">参考 {{ money(refOf(lv.key)) }}/镜</span>
+                需求 {{ demand[lv.countField] }} {{ unit }}
+                <span v-if="refOf(lv.key)" class="qr-ref">参考 {{ money(refOf(lv.key)) }}/{{ unit }}</span>
               </div>
               <van-field
                 v-model="form[lv.priceField]"
                 type="number"
                 inputmode="decimal"
                 min="0"
-                label="单价（元/镜）"
+                :label="`单价（元/${unit}）`"
                 placeholder="填写单价"
                 class="qr-price"
               />
@@ -173,6 +173,7 @@ import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { showToast, showConfirmDialog } from 'vant'
 import { submitApply, getRefPrice } from '@/features/apply/api'
 import { money } from '@/shared/format'
+import { contentTypeInfo, contentUnit } from '@/features/demand/contentType'
 
 const props = defineProps({ demand: { type: Object, default: null } })
 const emit = defineEmits(['back', 'submitted'])
@@ -199,6 +200,10 @@ const form = reactive({
 
 /** DEMA2/DEMA3：按集成片（EPISODE）走「每集单价 × 集数」，按素材仍是 A/B/C 单价 × 数量 */
 const isEpisode = computed(() => props.demand?.outsourceMode === 'EPISODE')
+
+/** DEMA13：内容类型与量词（图片 张 / 视频 条 / 镜头 镜 / 文案 篇） */
+const ct = computed(() => contentTypeInfo(props.demand || {}))
+const unit = computed(() => props.demand?.contentUnit || contentUnit(props.demand || {}))
 const episodeCount = computed(() => Number(props.demand?.episodeCount) || 0)
 
 // 需求变化时，交期默认带入需求交期；单价留空由接单人填
@@ -332,7 +337,7 @@ const deviationTip = computed(() => {
 const suggestTip = computed(() => {
   const d = props.demand
   if (!d || isEpisode.value || !d.shotTotal || !d.suggestDeliveryDays) return ''
-  return `参考建议：按平台参考产能 ${d.refDailyCapacity} 镜/天，${d.shotTotal} 镜约需 ${d.suggestDeliveryDays} 天`
+  return `参考建议：按平台参考产能 ${d.refDailyCapacity} ${unit.value}/天，${d.shotTotal} ${unit.value}约需 ${d.suggestDeliveryDays} 天`
     + '（仅建议，不阻挡提交）'
 })
 
@@ -372,11 +377,11 @@ async function onSubmit() {
       const qty = Number(props.demand[lv.countField])
       const price = form[lv.priceField]
       if (price === '' || price === null || Number.isNaN(Number(price))) {
-        showToast(`请填写 ${lv.key} 级镜头单价`)
+        showToast(`请填写 ${lv.key} 级${ct.value.label}单价`)
         return
       }
       if (Number(price) <= 0) {
-        showToast(`${lv.key} 级镜头单价须大于 0`)
+        showToast(`${lv.key} 级${ct.value.label}单价须大于 0`)
         return
       }
       items.push({ shotLevel: lv.key, quantity: qty, unitPrice: Number(price) })

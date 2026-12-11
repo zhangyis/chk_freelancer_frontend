@@ -609,7 +609,7 @@
 
         <div class="pv-check">
           <el-tag :type="shotTotal > 0 ? 'success' : 'danger'" size="small" effect="light">
-            镜头合计 {{ shotTotal }} 镜
+            {{ ctLabel }}合计 {{ shotTotal }} {{ unitText }}
           </el-tag>
           <el-tag v-if="est.refAmount" type="info" size="small" effect="light">参考价 {{ money(est.refAmount) }}</el-tag>
           <el-tag v-if="est.minDays" type="warning" size="small" effect="light">建议交期 {{ est.minDays }} 天</el-tag>
@@ -668,6 +668,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
+import { contentTypeInfo } from '@/features/demand/contentType'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Files, CollectionTag } from '@element-plus/icons-vue'
@@ -882,18 +883,44 @@ const shotTotal = computed(() => (isEpisodeMode.value ? shotRatioTotal.value : n
 const totalSeconds = computed(() => num(form.episodeCount) * num(form.episodeDuration))
 const totalMinutes = computed(() => (totalSeconds.value / 60).toFixed(1))
 
-/** A/B/C 标题与说明：镜头=镜头配比；图片=图片质量分级；视频=条数分级 */
+/**
+ * DEMA13：内容类型由后端按「外包模式 + 交付类型 + 素材单位」推导，前端只展示（不让用户选）
+ * 图片 张 / 视频 条 / 镜头 镜 / 文案 篇
+ */
+const ctInfo = computed(() =>
+  contentTypeInfo({
+    outsourceMode: form.outsourceMode,
+    deliverType: form.deliverType,
+    materialUnit: form.materialUnit
+  })
+)
+const ctLabel = computed(() => ctInfo.value.label)
+const unitText = computed(() => ctInfo.value.unit)
+
+/** A/B/C 标题与说明：按内容类型换口径（图片=质量分级、视频=条数分级、镜头=难度配比、文案=篇幅分级） */
 const abcTitle = computed(() => {
-  const u = form.materialUnit
-  return u === 'IMAGE' ? 'A/B/C 图片质量分级（可选）'
-    : u === 'VIDEO' ? 'A/B/C 视频条数分级（可选）'
-    : 'A/B/C 镜头配比（可选）'
+  switch (ctInfo.value.code) {
+    case 'IMAGE':
+      return 'A/B/C 图片质量分级（可选）'
+    case 'VIDEO':
+      return 'A/B/C 视频条数分级（可选）'
+    case 'TEXT':
+      return 'A/B/C 文案篇幅分级（可选）'
+    default:
+      return 'A/B/C 镜头配比（可选）'
+  }
 })
 const abcTip = computed(() => {
-  const u = form.materialUnit
-  if (u === 'IMAGE') return '按图片质量分三档：A 精修/关键图、B 常规图、C 简单图。填了才能算参考预算，不填按素材总数报价'
-  if (u === 'VIDEO') return '按视频条数分三档：A 重点镜头、B 常规、C 过渡/空镜。填了才能算参考预算，不填按素材总数报价'
-  return '按镜头难度分三档：A 关键情绪/特写、B 常规叙事、C 过场空镜。填了才能算参考预算，不填按素材总数报价'
+  switch (ctInfo.value.code) {
+    case 'IMAGE':
+      return '按图片质量分三档：A 精修/关键图、B 常规图、C 简单图。填了才能算参考预算，不填按素材总数报价'
+    case 'VIDEO':
+      return '按视频条数分三档：A 重点镜头、B 常规、C 过渡/空镜。填了才能算参考预算，不填按素材总数报价'
+    case 'TEXT':
+      return '按文案篇幅分三档：A 重点段落、B 常规段落、C 过场/说明。填了才能算参考预算，不填按素材总数报价'
+    default:
+      return '按镜头难度分三档：A 关键情绪/特写、B 常规叙事、C 过场空镜。填了才能算参考预算，不填按素材总数报价'
+  }
 })
 /** 三档的展示文案随素材单位变化（A/B/C 的含义不同） */
 const levelDefs = computed(() => {

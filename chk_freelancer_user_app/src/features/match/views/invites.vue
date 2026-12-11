@@ -39,8 +39,8 @@
 
         <div class="ic-nums">
           <div class="num">
-            <b>{{ it.shotTotal || 0 }}</b>
-            <span>镜头</span>
+            <b>{{ it.shotTotal || 0 }} {{ ctOf(it).unit }}</b>
+            <span>{{ ctOf(it).label }}</span>
           </div>
           <div class="num">
             <b>{{ priceShort(it.budgetMin) }}–{{ priceShort(it.budgetMax) }}</b>
@@ -89,6 +89,7 @@ import { ref } from 'vue'
 import { showToast, showConfirmDialog } from 'vant'
 import { getMyInvites, respondInvite } from '@/features/match/api'
 import { money, datetime } from '@/shared/format'
+import { contentTypeInfo } from '@/features/demand/contentType'
 
 const emit = defineEmits(['back'])
 
@@ -196,6 +197,11 @@ async function respond(item, accept) {
 }
 
 reload()
+
+/** DEMA13：邀请卡片上的内容类型（图片/视频/镜头/文案），后端下发优先 */
+function ctOf(it) {
+  return contentTypeInfo(it || {})
+}
 </script>
 
 <style scoped lang="scss">

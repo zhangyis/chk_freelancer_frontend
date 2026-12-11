@@ -93,7 +93,8 @@
       <el-table :data="contract.acceptances || []" size="small" class="mt12">
         <el-table-column prop="acceptanceNo" label="验收单号" width="170" />
         <el-table-column prop="unitName" label="交付单元" min-width="140" />
-        <el-table-column label="镜头" width="110" align="center">
+        <!-- DEMA13：验收单表头按内容类型显示（图片/视频/镜头/文案），不再写死「镜头」 -->
+        <el-table-column :label="contract.contentTypeDesc || '素材'" width="110" align="center">
           <template #default="{ row }">
             <span class="mono">{{ row.shotPassed }}/{{ row.shotTotal }}</span>
             <span v-if="row.shotRework" class="tiny">（返工 {{ row.shotRework }}）</span>

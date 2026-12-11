@@ -25,7 +25,7 @@
             接单大厅
           </div>
           <h1 class="hero-title">今天，接点好活</h1>
-          <p class="hero-sub">按画风与镜头配比筛选，3 秒判断能不能接</p>
+          <p class="hero-sub">按画风与数量配比筛选，3 秒判断能不能接</p>
         </div>
 
         <div class="hero-stats">
@@ -63,6 +63,8 @@
 
         <van-dropdown-menu>
           <van-dropdown-item v-model="filter.deliverType" :options="typeOptions" @change="reload" />
+          <!-- DEMA13：按内容类型筛选（图片 / 视频 / 镜头 / 文案） -->
+          <van-dropdown-item v-model="filter.contentType" :options="ctOptions" @change="reload" />
           <van-dropdown-item v-model="filter.theme" :options="themeOptions" @change="reload" />
           <van-dropdown-item v-model="filter.sort" :options="sortOptions" @change="reload" />
         </van-dropdown-menu>
@@ -136,6 +138,7 @@
 
           <div class="dc-meta">
             <span v-if="d.matchScore != null" class="pill match">匹配 {{ d.matchScore }}</span>
+            <span class="pill ct">{{ ctOf(d).label }}</span>
             <span class="pill brand">{{ deliverTypeText(d) }}</span>
             <span v-if="d.theme" class="pill">{{ d.theme }}</span>
             <span v-if="d.style" class="pill">{{ d.style }}</span>
@@ -148,8 +151,8 @@
 
           <div class="dc-shots">
             <div class="shot total">
-              <b>{{ d.shotTotal }}</b>
-              <span>总镜头</span>
+              <b>{{ d.materialTotal || d.shotTotal }}</b>
+              <span>总{{ ctOf(d).label }}</span>
             </div>
             <div class="shot">
               <b>{{ d.shotA }}</b>
@@ -218,6 +221,7 @@ import ApplyForm from '@/features/apply/views/index.vue'
 import { getDemandPage, getDemandDetail, getDictList, getDemandOptions } from '@/features/demand/api'
 import { getSuitableSummary } from '@/features/match/api'
 import { money, datetime, demandStatusText, deliverTypeText } from '@/shared/format'
+import { CONTENT_TYPES, contentTypeInfo } from '@/features/demand/contentType'
 
 const route = useRoute()
 const router = useRouter()
@@ -233,7 +237,18 @@ const total = ref(0)
 const suitableCount = ref(0)
 const suitableEnabled = ref(false)
 const suitableHint = ref('')
-const filter = reactive({ deliverType: '', theme: '', sort: 'latest', onlySuitable: false })
+const filter = reactive({ deliverType: '', contentType: '', theme: '', sort: 'latest', onlySuitable: false })
+
+/** DEMA13：内容类型筛选下拉（图片 / 视频 / 镜头 / 文案），顺序与后端枚举一致 */
+const ctOptions = [
+  { text: '全部内容类型', value: '' },
+  ...Object.values(CONTENT_TYPES).map((t) => ({ text: t.label, value: t.code }))
+]
+
+/** 卡片上的内容类型标签：后端下发优先，缺字段按同一规则兜底 */
+function ctOf(d) {
+  return contentTypeInfo(d || {})
+}
 
 const pages = computed(() => Math.ceil(total.value / pageSize))
 const sumApply = computed(() => list.value.reduce((s, d) => s + (d.applyCount || 0), 0))
@@ -359,6 +374,7 @@ function onSubmitted() {
 function buildParams() {
   const p = { pageNum: pageNum.value, pageSize, sort: filter.sort || 'latest' }
   if (filter.deliverType) p.deliverType = filter.deliverType
+  if (filter.contentType) p.contentType = filter.contentType
   if (filter.theme) p.theme = filter.theme
   // OPT8：关键词交给后端清洗并决定走全文索引还是 LIKE，前端只负责原样传
   if (keyword.value) p.keyword = keyword.value
@@ -404,6 +420,7 @@ function rememberFilter() {
       JSON.stringify({
         keyword: keyword.value,
         deliverType: filter.deliverType,
+        contentType: filter.contentType,
         theme: filter.theme,
         sort: filter.sort,
         onlySuitable: filter.onlySuitable
@@ -427,6 +444,7 @@ function restoreFilter() {
   }
   if (saved && typeof saved === 'object') {
     filter.deliverType = saved.deliverType || ''
+    filter.contentType = saved.contentType || ''
     filter.theme = saved.theme || ''
     filter.sort = saved.sort || 'latest'
     filter.onlySuitable = !!saved.onlySuitable

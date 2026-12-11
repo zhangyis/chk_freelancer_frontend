@@ -31,7 +31,7 @@
         <van-button type="primary" block round class="w-btn" @click="openWithdraw">
           申请提现（双人复核后打款）
         </van-button>
-        <div class="w-tip">单元镜头全部验收通过即解冻该段资金；提现需两位复核人审批。</div>
+        <div class="w-tip">单元内素材全部验收通过即解冻该段资金；提现需两位复核人审批。</div>
       </div>
 
       <div v-if="showWithdraw" class="card">
