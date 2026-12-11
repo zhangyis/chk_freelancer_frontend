@@ -16,6 +16,17 @@ export const menuRoutes = [
     component: () => import('@/features/dashboard/views/overview.vue')
   },
   {
+    // BOSS 2026-12-11：菜单「用户」改为「用户管理」，并排到「审核中心」前面
+    meta: { title: '用户管理', icon: 'User' },
+    children: [
+      // ENH2：用户管理（C 端创作者 / B 端企业，禁用解禁）
+      { path: '/user/list', meta: { title: '用户管理', icon: 'UserFilled' }, component: () => import('@/features/user/views/list.vue') },
+      { path: '/user/credit', meta: { title: '信誉分管理', icon: 'Medal' }, component: () => import('@/features/credit/views/list.vue') },
+      // ENH2：黑名单（账号/企业，原因+期限+移除）
+      { path: '/user/black', meta: { title: '黑名单', icon: 'CircleClose' }, component: () => import('@/features/blacklist/views/list.vue') }
+    ]
+  },
+  {
     meta: { title: '审核中心', icon: 'Stamp' },
     children: [
       { path: '/audit/subject', meta: { title: '主体认证', icon: 'OfficeBuilding' }, component: () => import('@/features/enterprise/views/list.vue') },
@@ -44,16 +55,6 @@ export const menuRoutes = [
       { path: '/finance/settlement', meta: { title: '结算流水', icon: 'Wallet' }, component: () => import('@/features/finance/views/transaction.vue') },
       { path: '/finance/invoice', meta: { title: '发票列表', icon: 'Tickets' }, component: () => import('@/features/finance/views/invoice.vue') },
       { path: '/finance/tax', meta: { title: '个税申报', icon: 'CreditCard' }, component: () => import('@/features/tax/views/list.vue') }
-    ]
-  },
-  {
-    meta: { title: '用户', icon: 'User' },
-    children: [
-      // ENH2：用户管理（C 端创作者 / B 端企业，禁用解禁）
-      { path: '/user/list', meta: { title: '用户管理', icon: 'UserFilled' }, component: () => import('@/features/user/views/list.vue') },
-      { path: '/user/credit', meta: { title: '信誉分管理', icon: 'Medal' }, component: () => import('@/features/credit/views/list.vue') },
-      // ENH2：黑名单（账号/企业，原因+期限+移除）
-      { path: '/user/black', meta: { title: '黑名单', icon: 'CircleClose' }, component: () => import('@/features/blacklist/views/list.vue') }
     ]
   },
   {
