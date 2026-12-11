@@ -185,8 +185,8 @@
 
       <!-- ==================== ② 创作要求 ==================== -->
       <div v-show="step === 1" class="step-body">
-        <el-row :gutter="16">
-          <el-col v-if="isEpisodeMode" :xs="24" :sm="8">
+        <el-row v-if="isEpisodeMode" :gutter="16">
+          <el-col :xs="24" :sm="8">
             <el-form-item prop="episodeCount">
               <template #label>
                 <FieldLabel
@@ -242,7 +242,15 @@
         <!-- 按素材：素材单位 + 素材总数，再按需填 A/B/C 分级 -->
         <template v-else>
           <el-row :gutter="16">
-            <el-col :xs="24" :sm="12">
+            <el-col :xs="24" :sm="8">
+              <el-form-item>
+                <template #label>
+                  <FieldLabel text="角色数" tip="主要角色数量，影响一致性基准要准备多少套设定稿" />
+                </template>
+                <el-input-number v-model="form.characterCount" :min="0" :max="200" style="width: 100%" />
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="8">
               <el-form-item prop="materialUnit">
                 <template #label>
                   <FieldLabel text="素材单位" tip="按什么计量报价：镜头 / 张 / 条。接单方按这个单位报单价" />
@@ -254,7 +262,7 @@
                 </el-radio-group>
               </el-form-item>
             </el-col>
-            <el-col :xs="24" :sm="12">
+            <el-col :xs="24" :sm="8">
               <el-form-item prop="materialTotal">
                 <template #label>
                   <FieldLabel text="素材总数" tip="本次外包的素材总量；填了 A/B/C 配比会自动合计，也可直接改总数" />
@@ -267,8 +275,8 @@
 
           <el-divider content-position="left">
             <FieldLabel
-              text="A/B/C 镜头配比（可选）"
-              tip="按镜头难度分三档：A 关键情绪/特写、B 常规叙事、C 过场空镜。填了才能算参考预算，不填按素材总数报价"
+              :text="`A/B/C 分级配比（可选）`"
+              :tip="`按素材难度分三档（A 关键/精细、B 常规、C 简单过场）。填了才能算参考预算，不填按素材总数报价`"
             />
           </el-divider>
 
@@ -289,7 +297,7 @@
                 />
                 <div class="lv-price">
                   <template v-if="hasPrices">
-                    参考 {{ money(est[lv.priceKey]) }} / 镜 · 小计 {{ money(lvSubtotal(lv.priceKey, lv.key)) }}
+                    参考 {{ money(est[lv.priceKey]) }} / {{ materialUnitName }} · 小计 {{ money(lvSubtotal(lv.priceKey, lv.key)) }}
                   </template>
                   <template v-else>参考单价由平台配置，试算后显示小计</template>
                 </div>
@@ -313,7 +321,7 @@
             <template #label>
               <FieldLabel
                 text="验收粒度"
-                tip="多久结算一次。区间=每 N 镜一结（可多段并行）；全部=整批一结（接单方压力最大）"
+                :tip="`多久结算一次。区间=每 N ${materialUnitName} 一结（可多段并行）；全部=整批一结（接单方压力最大）`"
               />
             </template>
             <el-radio-group v-model="form.acceptGranularity">
@@ -329,7 +337,7 @@
           <el-col v-if="isMaterialMode && form.acceptGranularity === 'RANGE'" :xs="24" :sm="8">
             <el-form-item>
               <template #label>
-                <FieldLabel text="区间大小(镜)" tip="每多少镜为一个验收单元，20-60 镜最常见" />
+                <FieldLabel :text="`区间大小(${materialUnitName})`" :tip="`每多少${materialUnitName}为一个验收单元，20-60 个最常见`" />
               </template>
               <el-input-number v-model="form.rangeSize" :min="10" :max="100" :step="10" style="width: 100%" @change="recalc" />
             </el-form-item>
@@ -989,7 +997,7 @@ const granularityOptions = computed(() => {
 const granularityHint = computed(() => {
   if (isEpisodeMode.value) return '按集成片模式固定按集验收：每集全部通过即结算该集'
   const map = {
-    RANGE: '每 N 镜为一个验收单元，该单元全部通过即结算，接单方可多单元并行交付',
+    RANGE: `每 N ${materialUnitName.value} 为一个验收单元，该单元全部通过即结算，接单方可多单元并行交付`,
     EPISODE: '每集全部镜头通过即结算该集，适合按集排产的项目',
     ALL: '全部素材通过后一次性结算，适合整批交付',
     WHOLE: '剧本是连续叙事，必须整批验收，拆开判不了好坏'
