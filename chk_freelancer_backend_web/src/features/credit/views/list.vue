@@ -86,10 +86,23 @@
             </template>
           </el-table-column>
           <el-table-column prop="remark" label="备注" min-width="260" show-overflow-tooltip />
-          <el-table-column label="操作" width="150" fixed="right">
+          <el-table-column label="操作" width="210" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="openCreator(row.userId)">概览</el-button>
               <el-button link type="primary" @click="openAdjust(row.userId)">调整</el-button>
+              <!-- 订单评价（REVIEW）流水：ref_id 存 ord_order.id，可直接跳订单详情；无 ref_id 则禁用并说明 -->
+              <el-tooltip
+                v-if="isReview(row)"
+                :content="orderTooltip(row)"
+                :disabled="canOpenOrder(row)"
+                placement="top"
+              >
+                <span class="order-link">
+                  <el-button link type="primary" :disabled="!canOpenOrder(row)" @click="openOrder(row)">
+                    查看订单
+                  </el-button>
+                </span>
+              </el-tooltip>
             </template>
           </el-table-column>
         </el-table>
@@ -234,6 +247,7 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   DELTA_CLASS,
@@ -269,6 +283,28 @@ const runDialog = ref(false)
 const runTitle = ref('')
 const runResult = ref({})
 const acting = ref(false)
+
+const router = useRouter()
+
+/** 来源 REVIEW = 订单评价；后端落流水时 ref_id 存的是 ord_order.id（订单主键，非订单号） */
+function isReview(row) {
+  return row?.source === 'REVIEW'
+}
+
+/** 只有 REVIEW 且 ref_id 有值才可跳订单详情；为空或非订单来源一律禁用 */
+function canOpenOrder(row) {
+  return isReview(row) && row.refId != null && row.refId !== ''
+}
+
+function orderTooltip(row) {
+  if (!canOpenOrder(row)) return '该记录未关联订单（ref_id 为空），无法跳转订单详情'
+  return ''
+}
+
+function openOrder(row) {
+  if (!canOpenOrder(row)) return
+  router.push(`/order/detail/${row.refId}`)
+}
 
 function signed(v) {
   const n = Number(v || 0)
@@ -513,6 +549,12 @@ onMounted(() => {
 .big-score {
   font-size: 18px;
   font-weight: 700;
+}
+
+/* 包在 tooltip 里的按钮会失去 el-button + el-button 的间距，手动补回 */
+.order-link {
+  display: inline-flex;
+  margin-left: 12px;
 }
 
 .drawer-body {
