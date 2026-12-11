@@ -129,10 +129,10 @@
           <div v-if="d.resolution" class="spec-row">
             <span class="sr-k">分辨率</span><span class="sr-v">{{ d.resolution }}</span>
           </div>
-          <div v-if="d.episodeCount" class="spec-row">
+          <div v-if="d.outsourceMode !== 'MATERIAL' && d.episodeCount" class="spec-row">
             <span class="sr-k">集数</span><span class="sr-v">{{ d.episodeCount }}</span>
           </div>
-          <div v-if="d.episodeDuration" class="spec-row">
+          <div v-if="d.outsourceMode !== 'MATERIAL' && d.episodeDuration" class="spec-row">
             <span class="sr-k">单集时长</span><span class="sr-v">{{ d.episodeDuration }}</span>
           </div>
           <div class="spec-row">

@@ -186,7 +186,7 @@
       <!-- ==================== ② 创作要求 ==================== -->
       <div v-show="step === 1" class="step-body">
         <el-row :gutter="16">
-          <el-col :xs="24" :sm="8">
+          <el-col v-if="isEpisodeMode" :xs="24" :sm="8">
             <el-form-item prop="episodeCount">
               <template #label>
                 <FieldLabel
@@ -199,7 +199,7 @@
               <el-input-number v-model="form.episodeCount" :min="1" :max="200" style="width: 100%" @change="recalc" />
             </el-form-item>
           </el-col>
-          <el-col :xs="24" :sm="8">
+          <el-col v-if="isEpisodeMode" :xs="24" :sm="8">
             <el-form-item prop="episodeDuration">
               <template #label>
                 <FieldLabel

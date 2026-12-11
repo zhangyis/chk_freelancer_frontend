@@ -46,8 +46,8 @@
             <el-descriptions-item label="画幅">{{ detail.aspectRatio || '—' }}</el-descriptions-item>
             <el-descriptions-item label="分辨率">{{ detail.resolution || '—' }}</el-descriptions-item>
             <el-descriptions-item label="目标平台">{{ detail.targetPlatform || '—' }}</el-descriptions-item>
-            <el-descriptions-item label="集数">{{ detail.episodeCount || '—' }}</el-descriptions-item>
-            <el-descriptions-item label="单集时长">{{ detail.episodeDuration || '—' }} 秒</el-descriptions-item>
+            <el-descriptions-item v-if="detail.outsourceMode === 'EPISODE'" label="集数">{{ detail.episodeCount || '—' }}</el-descriptions-item>
+            <el-descriptions-item v-if="detail.outsourceMode === 'EPISODE'" label="单集时长">{{ detail.episodeDuration || '—' }} 秒</el-descriptions-item>
             <el-descriptions-item label="角色数">{{ detail.characterCount || '—' }}</el-descriptions-item>
             <el-descriptions-item label="预算">
               {{ money(detail.budgetMin) }} - {{ money(detail.budgetMax) }}

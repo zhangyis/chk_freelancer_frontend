@@ -148,8 +148,8 @@
             <el-descriptions-item label="画风">{{ detail.snapshot.style || '—' }}</el-descriptions-item>
             <el-descriptions-item label="画幅">{{ detail.snapshot.aspectRatio || '—' }}</el-descriptions-item>
             <el-descriptions-item label="分辨率">{{ detail.snapshot.resolution || '—' }}</el-descriptions-item>
-            <el-descriptions-item label="集数">{{ detail.snapshot.episodeCount || '—' }}</el-descriptions-item>
-            <el-descriptions-item label="单集时长">{{ detail.snapshot.episodeDuration || '—' }} 秒</el-descriptions-item>
+            <el-descriptions-item v-if="detail.outsourceMode === 'EPISODE'" label="集数">{{ detail.snapshot.episodeCount || '—' }}</el-descriptions-item>
+            <el-descriptions-item v-if="detail.outsourceMode === 'EPISODE'" label="单集时长">{{ detail.snapshot.episodeDuration || '—' }} 秒</el-descriptions-item>
             <el-descriptions-item label="验收粒度">
               {{ detail.acceptGranularityDesc }}（返工上限 {{ detail.reworkLimit }} 次）
             </el-descriptions-item>
