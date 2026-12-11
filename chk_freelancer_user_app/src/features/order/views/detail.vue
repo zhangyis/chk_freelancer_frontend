@@ -104,12 +104,136 @@
         <div v-if="!units.length" class="ep-empty">
           交付单元正在生成，请稍后下拉刷新；若长时间为空请联系平台。
         </div>
-        <van-collapse v-model="openUnits">
-          <van-collapse-item v-for="u in units" :key="u.id" :name="u.id">
-            <template #title>
-              <div class="unit-title">
+
+        <!-- ============ DEMA8-R2：按集订单不再用 van-collapse ============
+             根因（生产 OD20261211000002 实测）：该页 van-collapse-item 点标题后不展开 ——
+             展开瞬间本集行从 DOM 消失、展开体里 uploader 数量为 0，交付入口被折叠面板吃掉，
+             与后端数据无关（detail 返回 units[0].canDeliver=true / EPISODE / WAIT_DELIVER）。
+             改法：按集订单改成普通卡片列表，每集卡片头部「第 N 集 + 状态」，
+             可交付的集直接把「选择成片 → 备注 → 提交」表单内嵌在卡片里，不依赖任何点击展开。 -->
+        <div v-if="isEpisode" class="ep-unit-list">
+          <div
+            v-for="u in units"
+            :key="'ep-' + u.id"
+            class="ep-unit-card"
+            :class="{ deliv: u.canDeliver }"
+            :data-ep-card="u.id"
+          >
+            <div class="ep-unit-head">
+              <div class="eh-left">
                 <span class="un">{{ unitName(u) }}</span>
                 <span class="us" :class="{ warn: u.status === 'REWORK' }">{{ u.statusDesc || u.status }}</span>
+                <span v-if="showWaitFlag(u)" class="ut-flag">待交付</span>
+              </div>
+              <span v-if="u.version" class="eh-ver">已交 v{{ u.version }}</span>
+            </div>
+
+            <div class="unit-body">
+              <div class="u-row">
+                <span>
+                  <template v-if="u.version">已交 v{{ u.version }} · 共 {{ u.versionCount || u.version }} 版</template>
+                  <template v-else>尚未交付</template>
+                </span>
+                <span>{{ money(u.amount) }}</span>
+              </div>
+              <div v-if="u.reworkUsed != null" class="u-row">
+                <span>已返工 {{ u.reworkUsed }}/{{ d.reworkLimit ?? '-' }} 次</span>
+              </div>
+              <div v-if="u.deadline" class="u-row dim">单元交期：{{ datetime(u.deadline) }}</div>
+
+              <!-- 整集交付面板：始终直接渲染，不需要展开 -->
+              <div class="ep-panel">
+                <div v-if="u.videoUrl" class="ep-current">
+                  <video v-if="isVideoUrl(u.videoUrl)" :src="u.videoUrl" controls class="ep-video" />
+                  <a v-else :href="u.videoUrl" target="_blank" rel="noopener" class="ep-link">查看交付文件</a>
+                  <div class="ep-meta">
+                    <span>v{{ u.version }}</span>
+                    <span v-if="u.duration">{{ u.duration }} 秒</span>
+                    <span v-if="u.fileCount">{{ u.fileCount }} 个文件</span>
+                  </div>
+                  <div v-if="u.deliverRemark" class="ep-remark">备注：{{ u.deliverRemark }}</div>
+                </div>
+
+                <div v-if="u.rejectReason" class="ep-reject">
+                  驳回（{{ u.rejectType || '需修改' }}）：{{ u.rejectReason }}
+                </div>
+
+                <div v-if="u.canDeliver" class="ep-upload" :data-ep-upload="u.id">
+                  <div class="dp-title">{{ u.status === 'REWORKING' ? '整集重交' : '整集交付' }}</div>
+                  <div class="pkg-tip">上传整集成片（mp4/mov），可附备注；通过后本集金额立即结算。</div>
+                  <van-uploader
+                    v-model="epFiles[u.id]"
+                    accept="video/mp4,video/quicktime,.mp4,.mov"
+                    :max-count="1"
+                    :disabled="epForm[u.id]?.uploading"
+                    :after-read="(f) => onEpisodeFile(u, f)"
+                  >
+                    <van-button size="small" type="primary" plain round icon="upgrade">
+                      选择整集成片
+                    </van-button>
+                  </van-uploader>
+                  <div v-if="epForm[u.id]?.uploading" class="pkg-tip">正在上传整集成片…</div>
+                  <div v-if="epForm[u.id]?.videoUrl" class="ep-picked">
+                    已上传：{{ epForm[u.id].fileName || '成片' }}
+                    <span v-if="epForm[u.id].duration"> · {{ epForm[u.id].duration }} 秒</span>
+                  </div>
+                  <van-field
+                    v-model="epForm[u.id].remark"
+                    label="备注"
+                    type="textarea"
+                    rows="2"
+                    autosize
+                    maxlength="200"
+                    show-word-limit
+                    placeholder="整集说明 / 本次修改点（选填）"
+                    class="dp-field"
+                  />
+                  <van-button
+                    type="primary"
+                    block
+                    round
+                    size="small"
+                    class="dp-btn"
+                    :loading="epForm[u.id]?.submitting"
+                    :disabled="!epForm[u.id]?.videoUrl"
+                    @click="onEpisodeDeliver(u)"
+                  >
+                    提交第 {{ u.episodeNo || u.seq }} 集交付
+                  </van-button>
+                </div>
+                <div v-else-if="!u.videoUrl" class="ep-tip">
+                  当前不可交付：订单状态「{{ d.statusDesc || d.status }}」，本集状态「{{ u.statusDesc || u.status }}」。
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============ 按素材（MATERIAL）：保留原有折叠逻辑不动 ============ -->
+        <van-collapse v-else v-model="openUnits">
+          <van-collapse-item v-for="u in units" :key="u.id" :name="u.id">
+            <template #title>
+              <!-- DEMA8：交付入口显性化——标题行内直接给「上传整集成片」，不用展开再找上传区 -->
+              <div class="unit-title-wrap">
+                <div class="unit-title">
+                  <div class="ut-left">
+                    <span class="un">{{ unitName(u) }}</span>
+                    <span class="us" :class="{ warn: u.status === 'REWORK' }">{{ u.statusDesc || u.status }}</span>
+                    <span v-if="showWaitFlag(u)" class="ut-flag">待交付</span>
+                  </div>
+                  <button
+                    v-if="isEpisode && u.canDeliver"
+                    type="button"
+                    class="ut-upload"
+                    @click.stop="onInlineUpload(u)"
+                  >
+                    上传整集成片
+                  </button>
+                </div>
+                <!-- DEMA8：折叠态明确提示「这里可以传成片」，避免误以为没有上传入口 -->
+                <div v-if="isEpisode && u.canDeliver && !isUnitOpen(u.id)" class="ut-hint">
+                  点击展开 · 可上传成片
+                </div>
               </div>
             </template>
             <div class="unit-body">
@@ -145,7 +269,7 @@
                   驳回（{{ u.rejectType || '需修改' }}）：{{ u.rejectReason }}
                 </div>
 
-                <div v-if="u.canDeliver" class="ep-upload">
+                <div v-if="u.canDeliver" class="ep-upload" :data-ep-upload="u.id">
                   <div class="dp-title">{{ u.status === 'REWORKING' ? '整集重交' : '整集交付' }}</div>
                   <div class="pkg-tip">上传整集成片（mp4/mov），可附备注；通过后本集金额立即结算。</div>
                   <van-uploader
@@ -373,7 +497,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { showConfirmDialog, showToast } from 'vant'
 import { getOrderDetail, confirmOrder, deliverOrder, uploadDeliverPackage, getReworkOverview, uploadEpisodeFile, deliverEpisode } from '@/features/order/api'
 import { getReviewPanel } from '@/features/review/api'
@@ -421,6 +545,65 @@ function onReviewed(panel) {
 const units = computed(() => d.value?.units || [])
 const timeline = computed(() => d.value?.timeline || [])
 
+/* ============ DEMA8：交付入口显性化 ============ */
+
+/** 首次进入是否已做过「自动展开第一个可交付单元」，之后刷新不再自动收起 */
+const firstExpandDone = ref(false)
+
+/** 单元当前是否展开（折叠标题提示文案要用） */
+function isUnitOpen(id) {
+  return (openUnits.value || []).some((x) => String(x) === String(id))
+}
+
+/** 可交付但还没交过时补一个「待交付」色块；statusDesc 已是待交付则不重复 */
+function showWaitFlag(u) {
+  if (!isEpisode.value || !u?.canDeliver) return false
+  if (u.version) return false
+  return !String(u.statusDesc || '').includes('待交付')
+}
+
+/**
+ * DEMA8-R2：按集订单已改为普通卡片列表（不再有折叠），openUnits 只服务于按素材订单的 van-collapse。
+ * 按素材时保留原逻辑：首次进入自动展开第一个可交付单元，之后刷新保留展开项。
+ */
+function syncOpenUnits() {
+  const list = units.value || []
+  if (isEpisode.value) {
+    // 按集：卡片全量直出，折叠状态无意义，清空避免脏值
+    openUnits.value = []
+    firstExpandDone.value = true
+    return
+  }
+  const keep = (openUnits.value || []).filter((id) => list.some((u) => String(u.id) === String(id)))
+  if (!firstExpandDone.value) {
+    const first = list.find((u) => u.canDeliver)
+    openUnits.value = first ? [first.id] : []
+    firstExpandDone.value = true
+    return
+  }
+  openUnits.value = keep
+  // 全部收起但仍有可交付单元时，保持入口可见（否则又回到「以为没有上传地方」）
+  if (!keep.length) {
+    const first = list.find((u) => u.canDeliver)
+    if (first) openUnits.value = [first.id]
+  }
+}
+
+/** 标题行内「上传整集成片」：展开该单元并滚到上传区 */
+function onInlineUpload(u) {
+  if (!isUnitOpen(u.id)) openUnits.value = [...(openUnits.value || []), u.id]
+  nextTick(() => {
+    // van-collapse 展开动画约 300ms，等高度稳定再滚，避免滚到折叠态位置
+    setTimeout(() => {
+      const el = document.querySelector(`[data-ep-upload="${u.id}"]`)
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+    }, 320)
+  })
+}
+
+
 /**
  * DEMA2：按集成片 → 交付页切成「整集上传 + 备注」，不出现镜头清单与整包 ZIP
  * DEMA7（生产 P0）：老订单快照可能没写 outsourceMode，此时按订单验收粒度 / 单元类型兜底，
@@ -433,6 +616,18 @@ const isEpisode = computed(() => {
   if (dv.acceptGranularity === 'EPISODE') return true
   return (dv.units || []).some((u) => u.unitType === 'EPISODE')
 })
+
+/**
+ * DEMA8：可交付单元一旦自动展开就会立刻渲染「备注」输入框，
+ * 而 epForm[id] 原来是用户选了文件才创建 → 直接渲染会读 undefined 报错。
+ * 所以在数据到位后先把可交付单元的整集表单初始化。
+ */
+function ensureEpForms() {
+  if (!isEpisode.value) return
+  for (const u of units.value || []) {
+    if (u.canDeliver) ensureEpForm(u.id)
+  }
+}
 
 function isVideoUrl(url) {
   return /\.(mp4|mov)(\?|$)/i.test(url || '')
@@ -710,7 +905,10 @@ async function load() {
   error.value = false
   try {
     d.value = await getOrderDetail(props.orderId)
-    openUnits.value = []
+    // DEMA8：先给可交付单元建好整集表单，再决定展开哪些单元
+    ensureEpForms()
+    // DEMA8：首屏自动展开第一个可交付单元；后续刷新保留展开状态
+    syncOpenUnits()
     pkgProblems.value = []
     pkgOk.value = null
     buildDeliverForm()
@@ -895,10 +1093,25 @@ onMounted(load)
   }
 }
 
-.unit-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+/* DEMA8：交付单元标题行（名称 + 状态 + 待交付色块 + 行内「上传整集成片」） */
+.unit-title-wrap {
+  width: 100%;
+
+  .unit-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ut-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-width: 0;
+    flex: 1;
+  }
 
   .un {
     font-size: 13px;
@@ -917,6 +1130,124 @@ onMounted(load)
       background: #fff1f0;
     }
   }
+
+  .ut-flag {
+    font-size: 10px;
+    color: #ad6800;
+    background: #fff7e6;
+    border: 0.5px solid #ffe7ba;
+    border-radius: 3px;
+    padding: 1px 5px;
+  }
+
+  .ut-upload {
+    flex-shrink: 0;
+    font-family: inherit;
+    font-size: 11px;
+    line-height: 1;
+    color: #6a5cff;
+    background: #fff;
+    border: 1px solid #6a5cff;
+    border-radius: 999px;
+    padding: 5px 9px;
+
+    &:active {
+      background: #f0edff;
+    }
+  }
+
+  .ut-hint {
+    font-size: 10.5px;
+    color: #8d94a6;
+    margin-top: 3px;
+  }
+}
+
+/* ---------- DEMA8-R2：按集订单普通卡片列表（替代 van-collapse） ---------- */
+.ep-unit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ep-unit-card {
+  border: 1px solid #ebedf0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #fff;
+
+  /* 可交付的集给蓝色描边，一眼看出哪里能传 */
+  &.deliv {
+    border-color: #d9d2ff;
+    background: #fbfaff;
+  }
+}
+
+.ep-unit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed #ebedf0;
+
+  .eh-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .un {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #323233;
+  }
+
+  .us {
+    font-size: 11px;
+    color: #6a5cff;
+    background: #f0edff;
+    border-radius: 3px;
+    padding: 1px 6px;
+
+    &.warn {
+      color: #ff4d5e;
+      background: #fff1f0;
+    }
+  }
+
+  .ut-flag {
+    font-size: 10px;
+    color: #ad6800;
+    background: #fff7e6;
+    border: 0.5px solid #ffe7ba;
+    border-radius: 3px;
+    padding: 1px 5px;
+  }
+
+  .eh-ver {
+    flex-shrink: 0;
+    font-size: 10.5px;
+    color: #969799;
+  }
+}
+
+.ep-unit-card .unit-body {
+  padding-top: 8px;
+}
+
+/* 单元缺失提示位于卡片内、不在 .unit-body 作用域下，单独兜一份 */
+.ep-empty {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #8d94a6;
+  background: #fafbfd;
+  border: 1px dashed #e6e8f0;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
 }
 
 .unit-body {
