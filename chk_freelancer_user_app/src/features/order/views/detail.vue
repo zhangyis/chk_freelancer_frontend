@@ -33,9 +33,10 @@
         </div>
       </div>
 
-      <!-- CR5：接单确认前先看雇主信用（等级/分数；成长值等字段待接口开放） -->
+      <!-- CR5/CR6：接单确认前先看雇主信用（等级/分数 + 合作订单/准时率/评价均分/认证标识） -->
       <EmployerCreditCard
         v-if="showCreditCard"
+        :enterprise-id="employer.enterpriseId"
         :enterprise-name="employer.enterpriseName"
         :level="employer.enterpriseLevel"
         :score="employer.enterpriseCreditScore"

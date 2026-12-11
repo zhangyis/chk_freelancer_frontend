@@ -19,6 +19,19 @@ export const submitReview = (data) => request.post('/review/submit', data)
 /** 我提交过的评价（含企业回复） */
 export const getMyReviews = (params) => request.post('/review/page', params || {})
 
+/**
+ * 企业信用公开信息（CR6，登录可读）
+ * 返回：企业名/类型、信用分、等级、成长值、合作订单数、结算准时率、评价均分与条数、认证标识；
+ * 企业无数据时 data 为 null，页面按「缺才不渲染」处理。
+ */
+export const getEnterpriseCredit = (enterpriseId) => request.get(`/review/enterprise/${enterpriseId}/credit`)
+
+/**
+ * 需求方信用公开信息（CR6，按需求查）
+ * 与按企业查同口径；服务端解析需求方企业，故返回里不含 enterpriseId（不对外暴露需求方企业 ID）。
+ */
+export const getDemandEnterpriseCredit = (demandId) => request.get(`/review/demand/${demandId}/credit`)
+
 /** 五维定义：字段名与后端 SubmitParam 一一对应 */
 export const DIMENSIONS = [
   { key: 'clarity', label: '需求清晰', hint: '需求描述是否清楚、参考素材是否够用' },

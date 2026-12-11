@@ -1,54 +1,56 @@
 <template>
-  <section class="emp-card" :class="{ compact, low: isLowLevel(level) }">
+  <section class="emp-card" :class="{ compact, low: isLowLevel(cLevel) }">
     <div class="ec-head">
       <div v-if="hasCredit" class="ec-badge" :style="{ color: st.color, background: st.bg, borderColor: st.border }">
-        <b>{{ level || '—' }}</b>
+        <b>{{ cLevel || '—' }}</b>
         <span>信用等级</span>
       </div>
-      <div v-else class="ec-shield" :class="{ on: verified }">
-        <van-icon :name="verified ? 'shield-o' : 'info-o'" />
+      <div v-else class="ec-shield" :class="{ on: cVerified }">
+        <van-icon :name="cVerified ? 'shield-o' : 'info-o'" />
       </div>
       <div class="ec-title">
         <div class="ec-name">
-          {{ enterpriseName || (hasCredit ? '需求方企业' : '需求方主体') }}
-          <span v-if="verified" class="ec-verified"><van-icon name="passed" />已认证</span>
+          {{ cName || (hasCredit ? '需求方企业' : '需求方主体') }}
+          <span v-if="cVerified" class="ec-verified"><van-icon name="passed" />已认证</span>
         </div>
         <div class="ec-sub">{{ hasCredit ? `${st.text} · 平台动态信用（认证 + 交易 + 口碑）` : '雇主信用信息' }}</div>
       </div>
-      <div v-if="hasCredit && score != null" class="ec-score">
-        <b>{{ score }}</b>
+      <div v-if="hasCredit && cScore != null" class="ec-score">
+        <b>{{ cScore }}</b>
         <span>信用分</span>
       </div>
     </div>
 
     <div v-if="hasMetrics" class="ec-metrics">
-      <div v-if="growth != null" class="em">
-        <b>{{ growth }}</b>
+      <div v-if="cGrowth != null" class="em">
+        <b>{{ cGrowth }}</b>
         <span>成长值</span>
       </div>
-      <div v-if="orderCount != null" class="em">
-        <b>{{ orderCount }}</b>
+      <div v-if="cOrderCount != null" class="em">
+        <b>{{ cOrderCount }}</b>
         <span>合作订单</span>
       </div>
-      <div v-if="ontimeRate != null" class="em">
+      <div v-if="cOntimeRate != null" class="em">
         <b>{{ ontimeText }}</b>
         <span>结算准时率</span>
       </div>
-      <div v-if="reviewAvg != null" class="em">
+      <div v-if="cReviewAvg != null" class="em">
         <b>{{ reviewAvgText }}</b>
-        <span>评价均分</span>
+        <span>评价均分{{ reviewCountText }}</span>
       </div>
     </div>
 
     <div v-if="showCertRow" class="ec-certs">
-      <span class="cert" :class="{ on: verified }">
-        <van-icon :name="verified ? 'passed' : 'info-o'" />{{ verified ? '企业已认证' : '企业未认证' }}
+      <span class="cert" :class="{ on: cVerified }">
+        <van-icon :name="cVerified ? 'passed' : 'info-o'" />{{ cVerified ? '企业已认证' : '企业未认证' }}
       </span>
-      <span v-if="publicAccount" class="cert on"><van-icon name="passed" />对公已认证</span>
-      <span v-if="entTypeText" class="cert">{{ entTypeText }}</span>
+      <span v-if="cAuthComplete" class="cert on"><van-icon name="passed" />资质齐全</span>
+      <span v-else-if="certPendingText" class="cert">{{ certPendingText }}</span>
+      <span v-if="cPublicAccount" class="cert on"><van-icon name="passed" />对公已认证</span>
+      <span v-if="cEntTypeText" class="cert">{{ cEntTypeText }}</span>
     </div>
 
-    <div v-if="isLowLevel(level)" class="ec-warn">
+    <div v-if="isLowLevel(cLevel)" class="ec-warn">
       <van-icon name="warning-o" />
       <span>{{ lowTip }}</span>
     </div>
@@ -58,15 +60,17 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { levelStyle, isLowLevel, LOW_LEVEL_TIP } from '../api'
+import { computed, ref, watch } from 'vue'
+import { levelStyle, isLowLevel, LOW_LEVEL_TIP, getEnterpriseCredit, getDemandEnterpriseCredit } from '../api'
 
 /**
- * 雇主信用卡片（CR5）
+ * 雇主信用卡片（CR5 / CR6）
  * <p>
- * 数据全部由父组件传入：字段缺失时不渲染对应格子（不编造数据）。
- * 订单场景数据来自 GET /api/user/review/panel/{orderId}；
- * 需求详情场景目前只有「企业已认证」标识可用。
+ * 两种取数方式：
+ * 1) 父组件直接传字段（订单场景的等级/分数来自 /review/panel/{orderId}）；
+ * 2) 传 enterpriseId 或 demandId 时，卡片自己拉公开信用接口补齐
+ *    合作订单数 / 结算准时率 / 评价均分 / 认证标识（CR6 新增），
+ *    父组件传值优先，接口缺失的字段不渲染（不编造 0 或占位符）。
  */
 const props = defineProps({
   enterpriseName: { type: String, default: '' },
@@ -80,37 +84,99 @@ const props = defineProps({
   publicAccount: { type: Boolean, default: false },
   entType: { type: String, default: '' },
   hint: { type: String, default: '' },
-  compact: { type: Boolean, default: false }
+  compact: { type: Boolean, default: false },
+  /** 企业 ID：给了就自取公开信用（订单 / 评价场景） */
+  enterpriseId: { type: [Number, String], default: null },
+  /** 需求 ID：给了就自取需求方公开信用（需求详情场景，不暴露企业 ID） */
+  demandId: { type: [Number, String], default: null }
 })
 
-const st = computed(() => levelStyle(props.level))
-const lowTip = computed(() => LOW_LEVEL_TIP[props.level] || '')
+/** 公开接口返回（可能为 null：需求方还没建企业主体） */
+const remote = ref(null)
 
-/** 有等级或分数才渲染信用徽章；否则退化为「认证」卡片（需求详情场景） */
-const hasCredit = computed(() => !!props.level || props.score != null)
+async function loadCredit() {
+  if (!props.enterpriseId && !props.demandId) {
+    remote.value = null
+    return
+  }
+  try {
+    remote.value = props.enterpriseId
+      ? await getEnterpriseCredit(props.enterpriseId)
+      : await getDemandEnterpriseCredit(props.demandId)
+  } catch (e) {
+    // 公开信用不可用不影响页面主流程（订单仍可确认、需求仍可报价）
+    remote.value = null
+  }
+}
+
+watch(() => [props.enterpriseId, props.demandId], loadCredit, { immediate: true })
+
+/** 父组件传值优先，其次接口值 */
+const pick = (local, key) => (local !== null && local !== undefined && local !== '' ? local : remote.value?.[key] ?? null)
+
+const cName = computed(() => props.enterpriseName || remote.value?.entName || '')
+const cLevel = computed(() => pick(props.level, 'level') || '')
+const cScore = computed(() => pick(props.score, 'creditScore'))
+const cGrowth = computed(() => pick(props.growth, 'growthValue'))
+const cOrderCount = computed(() => pick(props.orderCount, 'orderCount'))
+const cOntimeRate = computed(() => pick(props.ontimeRate, 'ontimeRate'))
+const cReviewAvg = computed(() => pick(props.reviewAvg, 'reviewAvg'))
+const reviewCount = computed(() => remote.value?.reviewCount ?? null)
+const cEntType = computed(() => props.entType || remote.value?.entType || '')
+
+/** verified：父组件显式传了就用父组件，否则看接口的「主体审核通过」 */
+const cVerified = computed(() => {
+  if (props.verified !== false && props.verified !== null && props.verified !== undefined) {
+    return !!Number(props.verified)
+  }
+  return !!remote.value?.verified
+})
+
+/** 认证齐全（信用代码 + 法人 + 对公三项都填） */
+const cAuthComplete = computed(() => !!remote.value?.authComplete)
+const cPublicAccount = computed(() => props.publicAccount || !!remote.value?.certBankAccount)
+
+const st = computed(() => levelStyle(cLevel.value))
+const lowTip = computed(() => LOW_LEVEL_TIP[cLevel.value] || '')
+
+/** 有等级或分数才渲染信用徽章；否则退化为「认证」卡片 */
+const hasCredit = computed(() => !!cLevel.value || cScore.value != null)
 
 const hasMetrics = computed(
-  () => props.growth != null || props.orderCount != null || props.ontimeRate != null || props.reviewAvg != null
+  () => cGrowth.value != null || cOrderCount.value != null || cOntimeRate.value != null || cReviewAvg.value != null
 )
 
-const entTypeText = computed(() => {
-  if (props.entType === 'COMPANY') return '企业主体'
-  if (props.entType === 'PERSONAL') return '个人主体'
+const cEntTypeText = computed(() => {
+  if (cEntType.value === 'COMPANY') return '企业主体'
+  if (cEntType.value === 'PERSONAL') return '个人主体'
   return ''
 })
 
-const showCertRow = computed(() => props.verified !== false || props.publicAccount || !!entTypeText.value)
+/** 资质未齐全时提示还缺哪几项（只说缺什么，不展示证件号） */
+const certPendingText = computed(() => {
+  const r = remote.value
+  if (!r) return ''
+  const miss = []
+  if (r.certCreditCode === false) miss.push('信用代码')
+  if (r.certLegalPerson === false) miss.push('法人')
+  if (r.certBankAccount === false) miss.push('对公账户')
+  return miss.length ? `待补全：${miss.join(' / ')}` : ''
+})
+
+const reviewCountText = computed(() => (reviewCount.value ? ` (${reviewCount.value} 条)` : ''))
+
+const showCertRow = computed(() => cVerified.value !== false || cPublicAccount.value || !!cEntTypeText.value || cAuthComplete.value)
 
 const ontimeText = computed(() => {
-  const v = Number(props.ontimeRate)
-  if (Number.isNaN(v)) return props.ontimeRate
-  // 后端口径可能是 0-1 小数或 0-100 百分数，>1 视为已是百分数
+  const v = Number(cOntimeRate.value)
+  if (Number.isNaN(v)) return cOntimeRate.value
+  // 后端口径是 0-1 小数（两位），>1 视为已是百分数，兼容历史数据
   return `${v <= 1 ? Math.round(v * 100) : Math.round(v)}%`
 })
 
 const reviewAvgText = computed(() => {
-  const v = Number(props.reviewAvg)
-  return Number.isNaN(v) ? props.reviewAvg : v.toFixed(1)
+  const v = Number(cReviewAvg.value)
+  return Number.isNaN(v) ? cReviewAvg.value : v.toFixed(1)
 })
 </script>
 

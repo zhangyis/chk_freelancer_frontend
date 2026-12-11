@@ -91,7 +91,7 @@
 
     <div class="page-card">
       <el-tabs v-model="tab">
-        <!-- 涨跌明细 -->
+        <!-- 涨跌明细（CR6：接自助接口，仅本企业） -->
         <el-tab-pane label="涨跌明细" name="log">
           <el-alert type="info" :closable="false" show-icon class="mb12">
             <template #title>
@@ -99,14 +99,96 @@
             </template>
           </el-alert>
 
-          <el-empty description="企业端信用流水接口待开放，当前暂无明细可查">
-            <template #description>
-              <div class="empty-desc">
-                <p>企业端「信用流水」接口待开放，暂无法查询逐笔涨跌明细。</p>
-                <p>如需核对某笔变动，可联系平台运营在后台「企业信用 → 变动明细」查询。</p>
-              </div>
-            </template>
-          </el-empty>
+          <el-form inline class="filter">
+            <el-form-item label="来源">
+              <el-select
+                v-model="logQuery.source"
+                clearable
+                placeholder="全部来源"
+                style="width: 160px"
+                @change="searchLog(1)"
+              >
+                <el-option v-for="s in creditSources" :key="s.code" :label="s.text" :value="s.code" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="关键字">
+              <el-input
+                v-model="logQuery.keyword"
+                placeholder="变动原因 / 操作人"
+                clearable
+                style="width: 200px"
+                @keyup.enter="searchLog(1)"
+                @clear="searchLog(1)"
+              />
+            </el-form-item>
+            <el-form-item label="时间">
+              <el-date-picker
+                v-model="logRange"
+                type="daterange"
+                value-format="YYYY-MM-DD"
+                start-placeholder="开始日期"
+                end-placeholder="结束日期"
+                style="width: 250px"
+                @change="searchLog(1)"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" @click="searchLog(1)">查询</el-button>
+              <el-button @click="resetLog">重置</el-button>
+            </el-form-item>
+          </el-form>
+
+          <div class="log-summary">
+            近 30 天：净变动
+            <b :class="deltaClass(myCredit.change30d)">{{ deltaText(myCredit.change30d) }}</b>
+            分（加分 <b class="delta-plus">{{ deltaText(myCredit.plus30d) }}</b> / 扣分
+            <b class="delta-minus">{{ deltaText(myCredit.minus30d) }}</b>），共
+            <b>{{ myCredit.count30d ?? 0 }}</b> 笔
+          </div>
+
+          <el-table v-loading="logLoading" :data="logs" border stripe>
+            <el-table-column label="发生时间" width="165">
+              <template #default="{ row }">{{ datetime(row.createdTime) }}</template>
+            </el-table-column>
+            <el-table-column label="来源" width="130">
+              <template #default="{ row }">{{ row.sourceText || row.source }}</template>
+            </el-table-column>
+            <el-table-column label="信用分" width="170" align="center">
+              <template #default="{ row }">
+                <b :class="deltaClass(row.delta)">{{ deltaText(row.delta) }}</b>
+                <span class="sub-text">
+                  {{ row.scoreBefore ?? '-' }} → {{ row.scoreAfter ?? '-' }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column label="成长值" width="120" align="center">
+              <template #default="{ row }">
+                <span v-if="Number(row.growthDelta) > 0" class="delta-plus">+{{ row.growthDelta }}</span>
+                <span v-else class="sub-text">-</span>
+                <div class="sub-text" v-if="row.growthAfter != null">累计 {{ row.growthAfter }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="变动原因" min-width="240" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.reason || '-' }}</template>
+            </el-table-column>
+            <el-table-column label="操作人" width="120">
+              <template #default="{ row }">{{ row.operatorName || 'SYSTEM' }}</template>
+            </el-table-column>
+          </el-table>
+
+          <el-empty v-if="!logLoading && !logs.length" description="暂无信用变动记录" />
+
+          <div v-if="logs.length" class="pager">
+            <el-pagination
+              v-model:current-page="logQuery.pageNum"
+              v-model:page-size="logQuery.pageSize"
+              :total="logTotal"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next, jumper"
+              @current-change="loadLog"
+              @size-change="searchLog(1)"
+            />
+          </div>
         </el-tab-pane>
 
         <!-- 收到的评价 -->
@@ -237,28 +319,50 @@ import { ElMessage } from 'element-plus'
 import {
   getEnterprise,
   getDashboard,
+  getMyCredit,
+  getCreditLogs,
   getReceivedReviews,
   replyReview,
   LEVEL_THRESHOLDS,
+  CREDIT_SOURCES,
   levelOf,
-  certItems
+  certItems,
+  deltaClass,
+  deltaText
 } from '../api'
 import { datetime } from '@/utils/format'
 
 const loading = ref(false)
 const ent = ref({})
+const myCredit = ref({})
 const finishedOrders = ref(0)
 const tab = ref('log')
 
 const thresholds = LEVEL_THRESHOLDS
+const creditSources = CREDIT_SOURCES
 
-const score = computed(() => Number(ent.value.creditScore ?? 100))
-const lv = computed(() => levelOf(score.value))
+/** 分数与等级：优先自取信用接口（CR6，与后台同源），取不到再退回企业资料 */
+const score = computed(() => Number(myCredit.value.creditScore ?? ent.value.creditScore ?? 100))
+const lv = computed(() => {
+  const byServer = myCredit.value.level && thresholds.find((t) => t.level === myCredit.value.level)
+  return byServer || levelOf(score.value)
+})
 const scorePct = computed(() => Math.min(100, Math.max(0, score.value)))
-const certs = computed(() => certItems(ent.value))
 
-/** 成长值：企业端接口暂未返回，显示占位而不是 0（避免误读成真的没有成长值） */
-const growthText = computed(() => (ent.value.growthValue != null ? ent.value.growthValue : '—'))
+/** 认证清单：信用接口下发的三项为准（含对公账户判断），取不到退回企业资料 */
+const certs = computed(() => {
+  const list = myCredit.value.certs
+  if (Array.isArray(list) && list.length) {
+    return list.map((c) => ({ key: c.key, label: c.label, done: !!c.done }))
+  }
+  return certItems(ent.value)
+})
+
+/** 成长值：CR6 起由自助接口下发，不再占位 */
+const growthText = computed(() => {
+  const v = myCredit.value.growthValue ?? ent.value.growthValue
+  return v != null ? v : '—'
+})
 
 /** 距离下一档还差多少分 */
 const nextGap = computed(() => {
@@ -266,6 +370,40 @@ const nextGap = computed(() => {
   if (idx <= 0) return '已到顶'
   return thresholds[idx - 1].min - score.value
 })
+
+/* ---------------------------------------------------------------- 涨跌明细（CR6） */
+
+const logQuery = reactive({ pageNum: 1, pageSize: 10, source: '', keyword: '', startTime: '', endTime: '' })
+const logRange = ref([])
+const logs = ref([])
+const logTotal = ref(0)
+const logLoading = ref(false)
+
+async function loadLog() {
+  logLoading.value = true
+  try {
+    const [start, end] = logRange.value || []
+    const data = await getCreditLogs({ ...logQuery, startTime: start || '', endTime: end || '' })
+    logs.value = data?.list || data?.records || []
+    logTotal.value = data?.total || 0
+  } catch (e) {
+    logs.value = []
+    logTotal.value = 0
+  } finally {
+    logLoading.value = false
+  }
+}
+
+function searchLog(page = 1) {
+  logQuery.pageNum = page
+  loadLog()
+}
+
+function resetLog() {
+  Object.assign(logQuery, { pageNum: 1, source: '', keyword: '', startTime: '', endTime: '' })
+  logRange.value = []
+  loadLog()
+}
 
 /* ---------------------------------------------------------------- 评价 */
 
@@ -407,10 +545,15 @@ const advices = computed(() => {
 async function load() {
   loading.value = true
   try {
-    const [detail, dash] = await Promise.all([getEnterprise().catch(() => null), getDashboard().catch(() => null)])
+    const [detail, dash, credit] = await Promise.all([
+      getEnterprise().catch(() => null),
+      getDashboard().catch(() => null),
+      getMyCredit().catch(() => null)
+    ])
     ent.value = detail || {}
     finishedOrders.value = dash?.finishedOrders ?? 0
-    await loadReview()
+    myCredit.value = credit || {}
+    await Promise.all([loadLog(), loadReview()])
   } finally {
     loading.value = false
   }
@@ -631,6 +774,30 @@ onMounted(load)
 /* ---------------- 评价表 ---------------- */
 .filter {
   margin-bottom: 4px;
+}
+
+/* 涨跌色：国内口径「涨红跌绿」 */
+.delta-plus {
+  color: #f56c6c;
+  font-weight: 600;
+}
+
+.delta-minus {
+  color: #0e9f5b;
+  font-weight: 600;
+}
+
+.log-summary {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f7f8fa;
+  font-size: 12.5px;
+  color: #606266;
+
+  b {
+    margin: 0 2px;
+  }
 }
 
 .pager {

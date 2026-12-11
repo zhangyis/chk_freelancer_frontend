@@ -73,9 +73,10 @@
         </div>
       </section>
 
-      <!-- CR5：雇主信用（需求方认证标识；等级/分数在接单确认前展示） -->
+      <!-- CR5/CR6：雇主信用（公开接口按需求拉取：等级/分数/合作单数/准时率/评价均分/认证标识） -->
       <EmployerCreditCard
         v-if="showEmployer"
+        :demand-id="demandId"
         :verified="Number(enterpriseVerified) === 1"
         :ent-type="enterpriseType || ''"
         :hint="creditHint"
@@ -225,7 +226,7 @@ const showEmployer = computed(() => props.enterpriseVerified !== null && props.e
 
 const creditHint = computed(() =>
   Number(props.enterpriseVerified) === 1
-    ? '需求方已通过企业主体认证；信用等级与分数在接单确认前展示，请以订单页为准。'
+    ? '信用数据来自平台动态信用（认证 + 交易 + 口碑），接单前请核对合作订单与结算记录。'
     : '需求方尚未通过企业主体认证，合作时请保留完整沟通记录。'
 )
 

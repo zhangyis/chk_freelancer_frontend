@@ -58,6 +58,7 @@
 
         <employer-credit-card
           compact
+          :enterprise-id="panel.enterpriseId"
           :enterprise-name="panel.enterpriseName"
           :level="panel.enterpriseLevel"
           :score="panel.enterpriseCreditScore"

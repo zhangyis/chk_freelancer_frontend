@@ -1,16 +1,23 @@
 import request from '@/utils/request'
 
 /**
- * 企业信用（CR5，B 端 / business 9901）
+ * 企业信用（CR5 / CR6，B 端 / business 9901）
  * <p>
  * 数据来源：
- * - 企业资料：POST /enterprise（creditScore / 认证状态 / 订单数）
+ * - 我的信用（CR6）：GET /enterprise/credit/my（分数/等级/成长值/认证清单/近 30 天涨跌）
+ * - 涨跌明细（CR6）：POST /enterprise/credit/log/page（仅本企业流水）
+ * - 企业资料：POST /enterprise（认证信息、对公账户脱敏值）
  * - 经营看板：POST /dashboard（已完成订单数）
  * - 收到的创作者评价：POST /review/received/page、POST /review/reply
  * <p>
- * 成长值与信用流水暂无企业端接口（后台 /api/backend/ops/credit/log/page 仅运营可调），
- * 页面按「待接口」呈现，不编造数据。
+ * 信用科技口径全部由服务端下发（dem_enterprise + dem_enterprise_credit_log），前端不写死分数与成长值。
  */
+
+/** 我的信用概览（CR6） */
+export const getMyCredit = () => request.get('/enterprise/credit/my')
+
+/** 我的信用涨跌明细（CR6）：{ pageNum, pageSize, source, keyword, startTime, endTime } */
+export const getCreditLogs = (data) => request.post('/enterprise/credit/log/page', data || {})
 
 /** 企业资料（含信用分与认证信息） */
 export const getEnterprise = () => request.post('/enterprise')
@@ -25,6 +32,19 @@ export const getReceivedReviews = (data) => request.post('/review/received/page'
 export const replyReview = (data) => request.post('/review/reply', data)
 
 /* ---------------------------------------------------------------- 字典与派生 */
+
+/** 信用变动来源（与后端 EnterpriseCreditSourceEnum 同code） */
+export const CREDIT_SOURCES = [
+  { code: 'ORDER_COMPLETE', text: '订单完成验收' },
+  { code: 'REVIEW_GOOD', text: '创作者好评' },
+  { code: 'REVIEW_BAD', text: '创作者差评' },
+  { code: 'SETTLE_OVERDUE', text: '结算逾期' },
+  { code: 'DISPUTE', text: '争议企业责任' },
+  { code: 'VIOLATION', text: '违规处罚' },
+  { code: 'AUTH', text: '资质认证' },
+  { code: 'BLACKLIST', text: '黑名单' },
+  { code: 'MANUAL', text: '人工调整' }
+]
 
 /** 等级阈值（与后端 EnterpriseCreditRules 默认值一致，用于企业端展示与建议） */
 export const LEVEL_THRESHOLDS = [
