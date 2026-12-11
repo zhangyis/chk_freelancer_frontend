@@ -19,7 +19,7 @@ export const removeToken = () => localStorage.removeItem(TOKEN_KEY)
  * 登录成功后原路返回交付页；同时保证并发多个请求同时 401 时只提示/跳转一次，
  * 并做短时冷却，避免「登录页 401 → 再跳登录页」的循环。
  */
-const service = axios.create({ baseURL: '/api/user', timeout: 20000 })
+const service = axios.create({ baseURL: (import.meta.env.VITE_API_BASE || '') + '/api/user', timeout: 20000 })
 
 /** 401 并发去重：同一时刻只处理一次 */
 let expiredHandling = false

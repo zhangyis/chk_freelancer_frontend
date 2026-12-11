@@ -7,7 +7,7 @@ import axios from 'axios'
  * 分享页是「未登录也要能看」的场景，任何未登录错误都会让微信里的访客直接看到白屏/跳转。
  * 因此这里用独立实例：不带 token、不做 401 跳转，失败就交给页面展示「链接已失效」。
  */
-const publicApi = axios.create({ baseURL: '/api/user', timeout: 15000 })
+const publicApi = axios.create({ baseURL: (import.meta.env.VITE_API_BASE || '') + '/api/user', timeout: 15000 })
 
 publicApi.interceptors.response.use(
   (response) => {

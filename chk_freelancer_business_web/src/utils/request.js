@@ -61,7 +61,7 @@ export function handleTokenExpired(message) {
  * 否则会出现「只提示不跳登录页」。
  */
 const service = axios.create({
-  baseURL: '/api/business',
+  baseURL: (import.meta.env.VITE_API_BASE || '') + '/api/business',
   timeout: 30000
 })
 

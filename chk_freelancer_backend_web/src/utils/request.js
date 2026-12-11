@@ -72,7 +72,7 @@ export function handleTokenExpired(message) {
  */
 // baseURL 置空：backend 9902 同时存在 /api/admin/health 与 /api/backend/**（auth/enterprise/demand/order/dispute），
 // 各调用方传完整路径，避免单一前缀对不上后端 @RequestMapping。
-const service = axios.create({ baseURL: '', timeout: 20000 })
+const service = axios.create({ baseURL: import.meta.env.VITE_API_BASE || '', timeout: 20000 })
 
 service.interceptors.request.use((config) => {
   const token = getToken()
