@@ -32,6 +32,12 @@
         </van-button>
       </div>
 
+      <!-- AUTH2：没有账号可自助注册（表单在本页弹层内，注册成功直接进大厅） -->
+      <div class="reg-entry">
+        <span>还没有账号？</span>
+        <span class="link" @click="openRegister">注册账号</span>
+      </div>
+
       <!-- AUTH1：登录前必须勾选协议（协议内容走弹窗，不新增路由） -->
       <div class="agree">
         <van-checkbox v-model="agree" icon-size="15px" shape="square">
@@ -65,6 +71,26 @@
       </div>
     </div>
 
+    <!-- AUTH2：账号密码注册（手机号+密码+确认密码，昵称可选），不新增路由 -->
+    <van-popup v-model:show="registerVisible" position="bottom" round class="reg-popup">
+      <div class="reg-head">
+        <div class="reg-title">注册接单账号</div>
+        <div class="reg-sub">手机号即登录账号，注册成功直接进入派单大厅</div>
+      </div>
+      <van-cell-group inset>
+        <van-field v-model="regForm.mobile" label="手机号" placeholder="请输入手机号" maxlength="11" />
+        <van-field v-model="regForm.password" type="password" label="密码" maxlength="20"
+          placeholder="8~20 位，需含字母和数字" />
+        <van-field v-model="regForm.confirmPassword" type="password" label="确认密码" maxlength="20"
+          placeholder="请再次输入密码" />
+        <van-field v-model="regForm.nickname" label="昵称" maxlength="20" placeholder="选填，不填自动生成" />
+      </van-cell-group>
+      <div class="reg-actions">
+        <van-button type="primary" block round :loading="regLoading" @click="onRegister">注册并登录</van-button>
+        <div class="reg-back" @click="registerVisible = false">已有账号，去登录</div>
+      </div>
+    </van-popup>
+
     <!-- 微信首次登录：未绑定手机号时引导绑定（mock 模式可先用演示手机号） -->
     <van-dialog v-model:show="bindVisible" title="绑定手机号" :show-cancel-button
       confirm-button-text="确认绑定" @confirm="onBindPhone">
@@ -87,7 +113,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { showToast } from 'vant'
 import { setToken } from '@/utils/auth'
 import { subscribeWechatCode } from '@/shared/native'
-import { login, sendSmsCode, smsLogin, wechatConfig, wechatLogin, wechatBindPhone } from '@/features/auth/api'
+import { login, sendSmsCode, smsLogin, wechatConfig, wechatLogin, wechatBindPhone, register } from '@/features/auth/api'
 
 const router = useRouter()
 const route = useRoute()
@@ -142,6 +168,62 @@ function fill(mobile) {
   form.mobile = mobile
   form.password = '123456'
   form.code = ''
+}
+
+/* ---------------- AUTH2 注册 ---------------- */
+
+// 与后端 UserAuthDto.RegisterParam 同一正则：8~20 位，字母+数字，允许少量符号
+const PASSWORD_RE = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9!@#$%^&*()_+=.-]{8,20}$/
+
+const registerVisible = ref(false)
+const regLoading = ref(false)
+const regForm = reactive({ mobile: '', password: '', confirmPassword: '', nickname: '' })
+
+function openRegister() {
+  // 已输入的手机号带过去，少打一次
+  regForm.mobile = /^1[3-9]\d{9}$/.test(form.mobile) ? form.mobile : ''
+  regForm.password = ''
+  regForm.confirmPassword = ''
+  regForm.nickname = ''
+  registerVisible.value = true
+}
+
+async function onRegister() {
+  if (regLoading.value) return
+  if (!/^1[3-9]\d{9}$/.test(regForm.mobile)) {
+    showToast('手机号格式不正确')
+    return
+  }
+  if (!PASSWORD_RE.test(regForm.password)) {
+    showToast('密码需 8~20 位，且同时包含字母和数字')
+    return
+  }
+  if (regForm.password !== regForm.confirmPassword) {
+    showToast('两次输入的密码不一致')
+    return
+  }
+  if (!agree.value) {
+    showToast('请先阅读并同意《用户协议》与《隐私政策》')
+    return
+  }
+  regLoading.value = true
+  try {
+    const vo = await register({
+      mobile: regForm.mobile,
+      password: regForm.password,
+      confirmPassword: regForm.confirmPassword,
+      nickname: regForm.nickname
+    })
+    // 注册即登录：后端已签发 token，直接进大厅
+    setToken(vo.token)
+    registerVisible.value = false
+    showToast('注册成功，已自动登录')
+    router.replace('/hall')
+  } catch (err) {
+    // request 拦截器已统一 showToast 后端 message（重复注册/弱密码等 400）
+  } finally {
+    regLoading.value = false
+  }
 }
 
 function startCountdown() {
@@ -312,6 +394,51 @@ function finishLogin(vo) {
 
 .sms-btn {
   min-width: 108px;
+}
+
+/* AUTH2 注册入口 + 弹层表单 */
+.reg-entry {
+  padding: 12px 16px 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: #969799;
+
+  .link {
+    color: #5b4be8;
+    margin-left: 2px;
+  }
+}
+
+.reg-popup {
+  padding-bottom: 18px;
+
+  .reg-head {
+    padding: 20px 20px 8px;
+  }
+
+  .reg-title {
+    font-size: 17px;
+    font-weight: 600;
+    color: #323233;
+  }
+
+  .reg-sub {
+    margin-top: 6px;
+    font-size: 11.5px;
+    color: #969799;
+    line-height: 1.6;
+  }
+
+  .reg-actions {
+    padding: 16px 16px 0;
+  }
+
+  .reg-back {
+    margin-top: 14px;
+    text-align: center;
+    font-size: 12.5px;
+    color: #969799;
+  }
 }
 
 .agree {

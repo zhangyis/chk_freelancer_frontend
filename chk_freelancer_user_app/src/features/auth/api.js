@@ -3,6 +3,12 @@ import request from '@/utils/request'
 /** C 端登录：{ mobile, password } -> { token, expireSeconds, accountId, name, mobile, avatar, realNameStatus } */
 export const login = (data) => request.post('/auth/login', data)
 
+/**
+ * C 端账号密码注册（注册即登录）
+ * { mobile, password, confirmPassword, nickname? } -> 与 login 同结构（含 token，不返回密码）
+ */
+export const register = (data) => request.post('/auth/register', data)
+
 /** 发送短信验证码：{ mobile } -> void（60s 冷却；测试模式固定验证码，控制台打印） */
 export const sendSmsCode = (data) => request.post('/auth/sms/send', data)
 
