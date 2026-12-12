@@ -99,6 +99,7 @@ import {
 import { money, datetime } from '@/shared/format'
 
 const props = defineProps({ orderId: { type: [Number, String], required: true } })
+const emit = defineEmits(['signed'])
 
 const c = ref({})
 const err = ref('')
@@ -153,6 +154,7 @@ async function submitSign() {
     showToast('签署成功')
     sign.agreed = false
     await load()
+    emit('signed')
   } finally {
     signing.value = false
   }

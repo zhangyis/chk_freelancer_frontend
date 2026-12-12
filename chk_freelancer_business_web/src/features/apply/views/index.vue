@@ -307,16 +307,37 @@
           </template>
         </el-alert>
 
+        <!-- 给单即需求方电子签署《服务协议》（合同先于履约） -->
+        <el-divider content-position="left">电子签署《服务协议》（给单即签署）</el-divider>
+        <el-form label-width="90px" class="assign-sign-form">
+          <el-form-item label="签署人" required>
+            <el-input v-model="assignForm.signName" maxlength="32" placeholder="需求方签署人姓名" />
+          </el-form-item>
+          <el-form-item label="手机号">
+            <el-input v-model="assignForm.signPhone" maxlength="11" placeholder="仅用于签署存证" />
+          </el-form-item>
+          <el-form-item>
+            <el-checkbox v-model="assignForm.agreed">
+              我已阅读并同意《服务协议》全部条款，确认电子签署（含时间戳与 IP 存证）
+            </el-checkbox>
+          </el-form-item>
+        </el-form>
+
         <el-alert type="warning" :closable="false" show-icon class="mt12">
           <template #title>
             确认后 {{ money(current.totalAmount) }} 进入平台托管，订单进入「待创作者确认」；
-            对方 48 小时内确认才正式成立，超时自动取消并全额退回。同需求其他申请将自动置为未中选。
+            对方须先签署《服务协议》才能确认接单，48 小时内确认才正式成立，超时自动取消并全额退回。同需求其他申请将自动置为未中选。
           </template>
         </el-alert>
       </div>
       <template #footer>
         <el-button @click="assignVisible = false">再看看</el-button>
-        <el-button type="primary" :loading="submitting" @click="doAssign">确认给单</el-button>
+        <el-button
+          type="primary"
+          :loading="submitting"
+          :disabled="!assignForm.agreed || !assignForm.signName.trim()"
+          @click="doAssign"
+        >确认给单并签署</el-button>
       </template>
     </el-dialog>
 
@@ -445,15 +466,30 @@ function hideImg(e) {
   e.target.style.visibility = 'hidden'
 }
 
+const assignForm = reactive({ agreed: false, signName: '', signPhone: '' })
+
 function openAssign(a) {
   current.value = a
+  assignForm.agreed = false
+  assignForm.signName = ''
+  assignForm.signPhone = ''
   assignVisible.value = true
 }
 
 async function doAssign() {
   submitting.value = true
   try {
-    const res = await assignApply({ applyId: current.value.id, escrow: true })
+    if (!assignForm.agreed || !assignForm.signName.trim()) {
+      ElMessage.warning('请勾选并签署《服务协议》后再给单')
+      return
+    }
+    const res = await assignApply({
+      applyId: current.value.id,
+      escrow: true,
+      agreed: true,
+      signName: assignForm.signName.trim(),
+      signPhone: assignForm.signPhone.trim()
+    })
     ElMessage.success(`已给单，订单号 ${res.orderNo}，等待对方 48 小时内确认`)
     assignVisible.value = false
     router.push(`/order/detail/${res.orderId}`)

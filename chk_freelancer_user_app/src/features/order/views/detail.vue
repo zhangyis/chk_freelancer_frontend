@@ -456,7 +456,9 @@
       </div>
 
       <!-- OPT10：电子服务协议 + 验收单（查看/签署/下载/证据包） -->
-      <contract-panel :order-id="d.id" />
+      <div id="contract-section">
+        <contract-panel :order-id="d.id" @signed="load" />
+      </div>
 
       <div v-if="timeline.length" class="card">
         <div class="sec-title">流转记录</div>
@@ -480,7 +482,7 @@
         :disabled="confirming"
         @click="onConfirm"
       >
-        确认接单（48 小时内）
+        {{ d.contractSigned === false ? '确认接单（需先签署服务协议）' : '确认接单（48 小时内）' }}
       </van-button>
       <!-- CR5：订单完成后可评价雇主（一单一评，已评则查看） -->
       <van-button v-else-if="canReview" type="primary" block round @click="reviewOpen = true">
@@ -936,6 +938,13 @@ async function load() {
 }
 
 async function onConfirm() {
+  // 合同双签是确认接单/开始创作的前置条件
+  if (d.value && d.value.contractSigned === false) {
+    showToast('请先在下方「服务协议」中完成签署，再确认接单')
+    const el = document.getElementById('contract-section')
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    return
+  }
   try {
     await showConfirmDialog({
       title: '确认接单',
